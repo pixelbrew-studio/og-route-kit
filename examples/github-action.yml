@@ -1,0 +1,50 @@
+# Example workflow: audit og:image on a deployed site.
+#
+# Copy this file to .github/workflows/og-audit.yml in your own repository.
+# It runs the og-route-kit CLI with npx. There is no GitHub Action to install.
+#
+# - On a schedule, it audits SITE_URL (set it under Settings > Secrets and variables > Actions > Variables).
+# - After a deployment succeeds, it audits that deployment's URL. Do not use this for deployments that need
+#   a login: the audit would only see the login page.
+#
+# See docs/audit.md in og-route-kit for what each check means.
+name: OG image audit
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: ${{ github.event.deployment_status.environment_url || vars.SITE_URL }}
+
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Audit og:image
+        run: |
+          npx --yes og-route-kit@latest audit \
+            --sitemap "${SITE_URL%/}/sitemap.xml" \
+            --limit 100 \
+            --fail-on error \
+            --json og-audit.json
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: og-audit
+          path: og-audit.json
+          if-no-files-found: ignore

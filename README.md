@@ -144,6 +144,23 @@ pnpm exec og-route-kit export \
   --out public/og/default.png
 ```
 
+## Audit any site
+
+Is sharing broken on your site, and where? `audit` reads every page in a sitemap, fetches the `og:image` each one points at, and checks the bytes: reachable, a real PNG (not an HTML error page served as an image), 1200x630, under 300 KB. It exits `1` on errors, so CI can use it.
+
+```bash
+npx og-route-kit audit --sitemap https://example.com/sitemap.xml --limit 20
+```
+
+```txt
+https://example.com/pricing
+  error  image-not-png   image is served as text/html and the body looks like HTML, not an image
+
+12 pages · 1 error · 5 warnings
+```
+
+Every check, the platform limits behind them, JSON output, and a GitHub Actions recipe: [docs/audit.md](docs/audit.md).
+
 ## CLI
 
 Check a running route:
