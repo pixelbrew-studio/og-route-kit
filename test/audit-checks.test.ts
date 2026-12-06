@@ -5,7 +5,7 @@ import { CHECKS, checkPage, findDuplicateImages } from "../src/audit/checks.js";
 import { buildFixFirst, buildReport, exitCodeFor, formatReport, summaryLine } from "../src/audit/report.js";
 import { CHECK_IDS } from "../src/audit/types.js";
 import type { CheckId, FailOn, Finding, PageResult } from "../src/audit/types.js";
-import { GOOD_META, goodImage, makePng, pageProbe } from "./helpers/audit.js";
+import { GOOD_META, JPEG_BYTES, goodImage, makePng, pageProbe } from "./helpers/audit.js";
 
 const MAX_BYTES = 8_000_000;
 
@@ -75,10 +75,35 @@ describe("checkPage", () => {
     expect(ids(audit({ "og:url": null }))).toEqual([]);
   });
 
-  it("twitter-card-missing and twitter-image-missing", () => {
+  it("twitter-card-missing", () => {
     expect(ids(audit({ "twitter:card": null }))).toEqual(["twitter-card-missing"]);
-    expect(ids(audit({ "twitter:image": null }))).toEqual(["twitter-image-missing"]);
-    expect(ids(audit({ "twitter:card": "summary", "twitter:image": null }))).toEqual([]);
+    expect(audit({ "twitter:card": null })[0]?.level).toBe("warn");
+  });
+
+  describe("twitter-image-missing", () => {
+    it("is suppressed while a usable og:image exists, since X falls back to it", () => {
+      expect(ids(audit({ "twitter:image": null }))).toEqual([]);
+      expect(ids(audit({ "twitter:card": "summary", "twitter:image": null }))).toEqual([]);
+    });
+
+    it("warns when there is no og:image to fall back to", () => {
+      const found = audit({ "og:image": null, "twitter:image": null }, { imageUrl: null, image: null });
+
+      expect(found.map((finding) => [finding.id, finding.level])).toEqual([["image-missing", "error"], ["twitter-image-missing", "warn"]]);
+    });
+
+    it("warns when the og:image is relative or broken", () => {
+      expect(ids(audit({ "og:image": "/og.png", "twitter:image": null }))).toEqual(["image-relative", "twitter-image-missing"]);
+      expect(ids(audit({ "twitter:image": null }, { image: goodImage({ status: 404 }) }))).toEqual(["image-unreachable", "twitter-image-missing"]);
+    });
+
+    it("still passes when twitter:image is set and the og:image is broken", () => {
+      expect(ids(audit({}, { image: goodImage({ status: 404 }) }))).toEqual(["image-unreachable"]);
+    });
+
+    it("does not count a warn-level og:image (WebP) as unusable", () => {
+      expect(ids(audit({ "twitter:image": null }, { image: goodImage({ contentType: "image/webp", head: new Uint8Array([1, 2, 3, 4]) }) }))).toEqual(["image-format"]);
+    });
   });
 });
 
@@ -91,15 +116,49 @@ describe("checkImage", () => {
     expect(ids(check({ status: 503 }))).toEqual(["image-unreachable"]);
   });
 
-  it("image-not-png: HTML served as an image, wrong content-type, empty and corrupt bodies", () => {
+  describe("image-format", () => {
     const htmlBody = new TextEncoder().encode("<!doctype html><title>Not found</title>");
+    const format = (overrides: Parameters<typeof goodImage>[0]) => check(overrides).filter((finding) => finding.id === "image-format");
 
-    expect(check({ contentType: "image/png", head: htmlBody })[0]?.message).toMatch(/looks like HTML/);
-    expect(ids(check({ contentType: "text/html", head: htmlBody }))).toEqual(["image-not-png"]);
-    expect(ids(check({ contentType: null }))).toEqual(["image-not-png"]);
-    expect(ids(check({ contentType: "image/png", head: new Uint8Array() }))).toEqual(["image-not-png"]);
-    expect(ids(check({ head: makePng(1200, 630).subarray(0, 20) }))).toEqual(["image-not-png"]);
-    expect(ids(check({ contentType: "image/png; charset=binary" }))).toEqual([]);
+    it("passes image/png and image/jpeg", () => {
+      expect(format({ contentType: "image/png" })).toEqual([]);
+      expect(format({ contentType: "image/png; charset=binary" })).toEqual([]);
+      expect(format({ contentType: "image/jpeg", head: new Uint8Array(JPEG_BYTES) })).toEqual([]);
+    });
+
+    it("warns on image/webp, image/gif and image/avif, naming the content type", () => {
+      for (const contentType of ["image/webp", "image/gif", "image/avif"]) {
+        const found = format({ contentType, head: new Uint8Array([1, 2, 3, 4]) });
+
+        expect(found, contentType).toMatchObject([{ id: "image-format", level: "warn" }]);
+        expect(found[0]?.message).toContain(contentType);
+      }
+    });
+
+    it("errors on svg, bmp, tiff, other image types and non-images, naming the content type", () => {
+      for (const contentType of ["image/svg+xml", "image/bmp", "image/tiff", "image/x-icon", "text/html", "application/octet-stream"]) {
+        const found = format({ contentType, head: new Uint8Array([1, 2, 3, 4]) });
+
+        expect(found, contentType).toMatchObject([{ id: "image-format", level: "error" }]);
+        expect(found[0]?.message).toContain(contentType);
+      }
+
+      expect(format({ contentType: null })).toMatchObject([{ level: "error" }]);
+      expect(format({ contentType: "text/html", head: htmlBody })[0]?.message).toMatch(/looks like HTML/);
+    });
+
+    it("errors when the body does not back up an image content type", () => {
+      expect(format({ contentType: "image/png", head: htmlBody })[0]).toMatchObject({ level: "error" });
+      expect(format({ contentType: "image/png", head: htmlBody })[0]?.message).toMatch(/looks like HTML/);
+      expect(format({ contentType: "image/webp", head: htmlBody })).toMatchObject([{ level: "error" }]);
+      expect(format({ contentType: "image/jpeg", head: new Uint8Array([1, 2, 3, 4]) })).toMatchObject([{ level: "error" }]);
+      expect(format({ contentType: "image/png", head: new Uint8Array() })).toMatchObject([{ level: "error" }]);
+      expect(format({ head: makePng(1200, 630).subarray(0, 20) })).toMatchObject([{ level: "error" }]);
+    });
+
+    it("does not read PNG dimensions from other formats", () => {
+      expect(check({ contentType: "image/jpeg", head: new Uint8Array(JPEG_BYTES) }).map((finding) => finding.id)).toEqual([]);
+    });
   });
 
   it("image-too-large: over --max-bytes, over 5 MB, or cut off while reading", () => {
@@ -115,15 +174,27 @@ describe("checkImage", () => {
     expect(ids(check({ bytes: 6_000_000 }))).not.toContain("image-heavy");
   });
 
-  it("image-size: warn off 1200x630, error when tiny or badly shaped", () => {
+  it("image-size: passes 1200x630 and larger images of the same shape", () => {
     const size = (width: number, height: number) => check({ head: new Uint8Array(makePng(width, height)) });
 
     expect(size(1200, 630)).toEqual([]);
-    expect(size(1200, 675)).toMatchObject([{ id: "image-size", level: "warn" }]);
-    expect(size(1000, 524)).toMatchObject([{ id: "image-size", level: "warn" }]);
-    expect(size(500, 262)).toMatchObject([{ id: "image-size", level: "error" }]);
-    expect(size(1200, 1200)).toMatchObject([{ id: "image-size", level: "error" }]);
-    expect(size(1200, 400)).toMatchObject([{ id: "image-size", level: "error" }]);
+    expect(size(2400, 1260)).toEqual([]);
+    expect(size(2400, 1256)).toEqual([]);
+    expect(size(3600, 1890)).toEqual([]);
+    expect(size(1200, 640)).toEqual([]);
+  });
+
+  it("image-size: warns on thumbnails, wrong shapes and says what to use instead", () => {
+    const size = (width: number, height: number) => check({ head: new Uint8Array(makePng(width, height)) });
+
+    for (const [width, height] of [[800, 400], [600, 315], [1199, 629], [1200, 1200], [1200, 675], [630, 1200], [1200, 400], [2400, 1200]] as const) {
+      const found = size(width, height);
+
+      expect(found, `${width}x${height}`).toMatchObject([{ id: "image-size", level: "warn" }]);
+      expect(found[0]?.message).toContain(`${width}x${height}`);
+      expect(found[0]?.message).toContain("1200x630");
+      expect(found[0]?.message).toContain("2400x1260");
+    }
   });
 });
 

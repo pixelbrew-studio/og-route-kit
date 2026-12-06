@@ -50,6 +50,9 @@ export function makePng(width: number, height: number, totalBytes = 0): Buffer {
   return Buffer.concat([header, Buffer.alloc(Math.max(0, totalBytes - header.byteLength))]);
 }
 
+/** Starts with a JPEG signature; enough for the format check. */
+export const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+
 export type MetaInput = Record<string, string | string[]>;
 
 export const GOOD_META: MetaInput = {

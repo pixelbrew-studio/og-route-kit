@@ -8,7 +8,7 @@ import { runAudit } from "../src/audit/run.js";
 import type { AuditReport, CheckId } from "../src/audit/types.js";
 import { parseFlags } from "../src/cli/args.js";
 import { parseAuditFlags, parseUrlList, runAuditCommand } from "../src/cli/audit.js";
-import { GOOD_META, REAL_PNG, captureIo, html, makePng, send, startServer } from "./helpers/audit.js";
+import { GOOD_META, JPEG_BYTES, REAL_PNG, captureIo, html, makePng, send, startServer } from "./helpers/audit.js";
 import type { MetaInput, TestServer } from "./helpers/audit.js";
 
 let server: TestServer;
@@ -29,7 +29,11 @@ beforeAll(async () => {
       "/img/heavy.png": send(200, "image/png", makePng(1200, 630, 400_000)),
       "/img/error-page.png": send(200, "image/png", "<!doctype html><title>Oops</title>"),
       "/img/html.png": send(200, "text/html", "<!doctype html><title>Oops</title>"),
+      "/img/retina.png": send(200, "image/png", makePng(2400, 1256, 60_000)),
       "/img/small.png": send(200, "image/png", makePng(400, 200, 10_000)),
+      "/img/photo.jpg": send(200, "image/jpeg", Buffer.concat([JPEG_BYTES, Buffer.alloc(50_000)])),
+      "/img/pic.webp": send(200, "image/webp", Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBP"), Buffer.alloc(5_000)])),
+      "/img/vector.svg": send(200, "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
       "/img/real.png": send(200, "image/png", REAL_PNG),
       "/img/gone.png": send(404, "text/plain", "gone"),
       "/img/hang.png": () => undefined,
@@ -47,6 +51,10 @@ beforeAll(async () => {
       "/error-image": page(cleanPage(origin, "/error-image", "/img/error-page.png")),
       "/html-image": page(cleanPage(origin, "/html-image", "/img/html.png")),
       "/gone-image": page(cleanPage(origin, "/gone-image", "/img/gone.png")),
+      "/jpeg-image": page(cleanPage(origin, "/jpeg-image", "/img/photo.jpg")),
+      "/webp-image": page(cleanPage(origin, "/webp-image", "/img/pic.webp")),
+      "/svg-image": page(cleanPage(origin, "/svg-image", "/img/vector.svg")),
+      "/retina-image": page(cleanPage(origin, "/retina-image", "/img/retina.png")),
       "/small-image": page(cleanPage(origin, "/small-image", "/img/small.png")),
       "/flaky-image": page(cleanPage(origin, "/flaky-image", "/img/flaky.png")),
       "/hang-image": page(cleanPage(origin, "/hang-image", "/img/hang.png")),
@@ -81,6 +89,10 @@ async function run(argv: string[], stdin = ""): Promise<{ code: number; out: str
   return { code, out, err: io.err.join(""), json: out.trimStart().startsWith("{") ? (JSON.parse(out) as AuditReport) : null };
 }
 
+function levelsOf(report: AuditReport, path: string): string[] {
+  return (report.pages.find((candidate) => candidate.url === `${server.origin}${path}`)?.findings ?? []).map((finding) => finding.level);
+}
+
 function idsOf(report: AuditReport, path: string): CheckId[] {
   const page = report.pages.find((candidate) => candidate.url === `${server.origin}${path}`);
 
@@ -104,7 +116,7 @@ describe("audit command: end to end", () => {
       "--fail-on",
       "never",
     ], [
-      "/missing", "/everything-missing", "/no-image", "/relative", "/heavy", "/error-image", "/html-image", "/gone-image", "/small-image", "/warn-only", "/dup", "/clean",
+      "/missing", "/everything-missing", "/no-image", "/relative", "/heavy", "/error-image", "/html-image", "/gone-image", "/small-image", "/jpeg-image", "/webp-image", "/svg-image", "/retina-image", "/warn-only", "/dup", "/clean",
     ].map((path) => `${server.origin}${path}`).join("\n"));
     const report = result.json as AuditReport;
 
@@ -113,12 +125,18 @@ describe("audit command: end to end", () => {
     expect(idsOf(report, "/no-image")).toEqual(["image-missing"]);
     expect(idsOf(report, "/relative")).toContain("image-relative");
     expect(idsOf(report, "/heavy")).toEqual(["image-heavy"]);
-    expect(idsOf(report, "/error-image")).toEqual(["image-not-png"]);
-    expect(idsOf(report, "/html-image")).toEqual(["image-not-png"]);
+    expect(idsOf(report, "/error-image")).toEqual(["image-format"]);
+    expect(idsOf(report, "/html-image")).toEqual(["image-format"]);
+    expect(idsOf(report, "/jpeg-image")).toEqual([]);
+    expect(idsOf(report, "/webp-image")).toEqual(["image-format"]);
+    expect(levelsOf(report, "/webp-image")).toEqual(["warn"]);
+    expect(idsOf(report, "/svg-image")).toEqual(["image-format"]);
+    expect(levelsOf(report, "/svg-image")).toEqual(["error"]);
+    expect(idsOf(report, "/retina-image")).toEqual([]);
     expect(idsOf(report, "/gone-image")).toEqual(["image-unreachable"]);
     expect(idsOf(report, "/small-image")).toEqual(["image-size"]);
     expect(idsOf(report, "/warn-only")).toEqual(["title-long"]);
-    expect(report.pages.find((page) => page.url.endsWith("/small-image"))?.findings[0]?.level).toBe("error");
+    expect(levelsOf(report, "/small-image")).toEqual(["warn"]);
     expect(result.code).toBe(0);
   });
 
@@ -154,6 +172,13 @@ describe("audit command: end to end", () => {
     expect(idsOf(result.json as AuditReport, "/everything-missing")).toEqual(["title-missing", "description-missing"]);
     expect(server.hits.has("/img/good.png")).toBe(false);
     expect(result.code).toBe(0);
+  });
+
+  it("--only twitter-image-missing still fetches the og:image it falls back to", async () => {
+    server.hits.clear();
+    await run(["--url", `${server.origin}/clean`, "--only", "twitter-image-missing", "--quiet"]);
+
+    expect(server.hits.get("/img/good.png")).toBe(1);
   });
 
   it("reads a real PNG: dimensions land in the report", async () => {
@@ -209,17 +234,28 @@ describe("audit command: sitemaps", () => {
     expect(result.json?.pages.map((page) => page.url.replace(server.origin, ""))).toEqual(["/clean", "/clean-two", "/everything-missing"]);
   });
 
-  it("--limit stops after n pages", async () => {
-    const result = await run(["--sitemap", `${server.origin}/sitemap-index.xml`, "--limit", "2", "--json"]);
+  it("--limit samples evenly across the sitemap instead of taking the first n", async () => {
+    const urls = ["/clean", "/clean-two", "/warn-only", "/dup", "/heavy", "/no-image"].map((path) => `${server.origin}${path}`).join("\n");
+    const first = await run(["--urls", "-", "--limit", "3", "--json"], urls);
+    const second = await run(["--urls", "-", "--limit", "3", "--json"], urls);
 
-    expect(result.json?.summary.pages).toBe(2);
-    expect(server.hits.get("/part-2.xml")).toBeLessThanOrEqual(1);
+    expect(first.json?.pages.map((page) => page.url.replace(server.origin, ""))).toEqual(["/clean", "/warn-only", "/heavy"]);
+    expect(second.json?.pages.map((page) => page.url)).toEqual(first.json?.pages.map((page) => page.url));
+    expect(first.err).toContain("Sampling 3 of 6 pages");
   });
 
-  it("--limit also applies to --urls", async () => {
-    const result = await run(["--urls", "-", "--limit", "1", "--json"], `${server.origin}/clean\n${server.origin}/clean-two\n`);
+  it("--limit samples across sitemap index files too", async () => {
+    const result = await run(["--sitemap", `${server.origin}/sitemap-index.xml`, "--limit", "2", "--json"]);
 
-    expect(result.json?.summary.pages).toBe(1);
+    expect(result.json?.pages.map((page) => page.url.replace(server.origin, ""))).toEqual(["/clean", "/clean-two"]);
+    expect(server.hits.get("/part-2.xml")).toBeGreaterThan(0);
+  });
+
+  it("--limit at or above the page count audits everything", async () => {
+    const result = await run(["--urls", "-", "--limit", "5", "--json"], `${server.origin}/clean\n${server.origin}/clean-two\n`);
+
+    expect(result.json?.summary.pages).toBe(2);
+    expect(result.err).not.toContain("Sampling");
   });
 
   it("ignores off-origin sitemap entries instead of crawling them", async () => {

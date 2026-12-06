@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { hasPngSignature, readPngHeader, sniffContent } from "../src/audit/check-image.js";
 import { parseMeta } from "../src/audit/parse-meta.js";
-import { collectSitemapUrls, parseSitemap } from "../src/audit/sitemap.js";
+import { collectSitemapUrls, parseSitemap, sampleEvenly } from "../src/audit/sitemap.js";
 import { readSitemapSource } from "../src/audit/fetch.js";
 import { REAL_PNG, makePng, send, startServer } from "./helpers/audit.js";
 
@@ -130,15 +130,14 @@ describe("collectSitemapUrls", () => {
     expect(notes.some((note) => note.includes("ftp://x.test/e"))).toBe(true);
   });
 
-  it("stops at the limit without reading later sitemaps", async () => {
+  it("returns every URL, so the caller can sample across the whole sitemap", async () => {
     const read: string[] = [];
     const urls = await collectSitemapUrls("https://x.test/index.xml", {
-      limit: 2,
       readSource: async (source) => (read.push(source), readSource(source)),
     });
 
-    expect(urls).toEqual(["https://x.test/a", "https://x.test/b"]);
-    expect(read).not.toContain("https://x.test/s2.xml");
+    expect(urls).toHaveLength(3);
+    expect(read).toContain("https://x.test/s2.xml");
   });
 
   it("caps index recursion at two levels", async () => {
@@ -151,6 +150,30 @@ describe("collectSitemapUrls", () => {
     const urls = await collectSitemapUrls("https://x.test/0.xml", { readSource: async (source) => nested[source] ?? "" });
 
     expect(urls).toEqual([]);
+  });
+});
+
+describe("sampleEvenly", () => {
+  const items = Array.from({ length: 10 }, (_, index) => index);
+
+  it("spreads the sample across the whole list and always includes the first item", () => {
+    expect(sampleEvenly(items, 4)).toEqual([0, 2, 5, 7]);
+    expect(sampleEvenly(items, 1)).toEqual([0]);
+    expect(sampleEvenly(items, 10)).toEqual(items);
+  });
+
+  it("returns everything when the limit is at or above the list length", () => {
+    expect(sampleEvenly(items, 25)).toEqual(items);
+    expect(sampleEvenly([], 3)).toEqual([]);
+  });
+
+  it("is deterministic and picks distinct items", () => {
+    const big = Array.from({ length: 5000 }, (_, index) => index);
+    const sample = sampleEvenly(big, 20);
+
+    expect(sampleEvenly(big, 20)).toEqual(sample);
+    expect(new Set(sample).size).toBe(20);
+    expect(sample[19]).toBeGreaterThan(4500);
   });
 });
 

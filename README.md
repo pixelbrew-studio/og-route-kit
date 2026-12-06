@@ -147,7 +147,7 @@ Then point `defaultImage` at it, for example `defaultImage: "/og/default.png"`.
 
 ## Audit any site
 
-Is sharing broken on your site, and where? `audit` reads every page in a sitemap, fetches the `og:image` each one points at, and checks the bytes: reachable, a real PNG (not an HTML error page served as an image), 1200x630, under 300 KB. It exits `1` on errors, so CI can use it.
+Is sharing broken on your site, and where? `audit` reads every page in a sitemap, fetches the `og:image` each one points at, and checks the bytes: reachable, a real PNG or JPEG (not an HTML error page served as an image), 1200x630 or a larger image of the same shape, under 300 KB. It exits `1` on errors, so CI can use it.
 
 ```bash
 npx og-route-kit audit --sitemap https://example.com/sitemap.xml --limit 20
@@ -155,12 +155,12 @@ npx og-route-kit audit --sitemap https://example.com/sitemap.xml --limit 20
 
 ```txt
 https://example.com/pricing
-  error  image-not-png   image is served as text/html and the body looks like HTML, not an image
+  error  image-format    image is served as text/html and the body looks like HTML, not an image
 
 12 pages · 1 error · 5 warnings
 ```
 
-Every check, the platform limits behind them, JSON output, and a GitHub Actions recipe: [docs/audit.md](docs/audit.md).
+Every check, the platform limits behind them, JSON output, and a GitHub Actions recipe: [docs/audit.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/audit.md).
 
 ## CLI
 
@@ -282,4 +282,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep changes focused on the Next-first 
 
 ## Release
 
-Releases are published from a version tag by [`release.yml`](.github/workflows/release.yml). The checklist lives in [docs/release.md](docs/release.md).
+Releases are published from a version tag by [`release.yml`](.github/workflows/release.yml). The checklist lives in [docs/release.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/release.md).

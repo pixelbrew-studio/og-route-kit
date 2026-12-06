@@ -13,8 +13,8 @@ npx og-route-kit audit --sitemap https://example.com/sitemap.xml
 ```
 Auditing 3 pages (concurrency 4)
 https://example.com/pricing
-  error  image-not-png            image is served as text/html and the body looks like HTML, not an image
-  warn   twitter-image-missing    twitter:card is summary_large_image but there is no twitter:image
+  error  image-format             image is served as text/html and the body looks like HTML, not an image
+  warn   twitter-image-missing    twitter:card is summary_large_image but there is no twitter:image, and no usable og:image for X to fall back to
 
 https://example.com/blog/launch
   warn   image-heavy              image is 412 KB; WhatsApp drops the preview image above ~300 KB
@@ -24,9 +24,9 @@ https://example.com/blog/launch
 3 pages · 1 error · 2 warnings
 
 What to fix first
-  1. error  image-not-png on 1 page: serve a real PNG with content-type image/png, not an HTML error page
+  1. error  image-format on 1 page: serve a real PNG or JPEG with a matching content-type, not an HTML error page, SVG or WebP
   2. warn   image-heavy on 1 page: compress the image below 300 KB so WhatsApp keeps the preview
-  3. warn   twitter-image-missing on 1 page: add twitter:image, or point it at the og:image
+  3. warn   twitter-image-missing on 1 page: add twitter:image, or fix the og:image that X falls back to
 ```
 
 ## Usage
@@ -46,7 +46,7 @@ Options:
 | `--concurrency <n>` | `4` | Requests in flight. Hard cap `8`; larger values are lowered with a note. |
 | `--timeout <ms>` | `30000` | Per-request timeout. |
 | `--max-bytes <n>` | `8000000` | Largest image body to read. Larger images are `image-too-large`. |
-| `--limit <n>` | none | Stop after `n` pages, in sitemap order. |
+| `--limit <n>` | none | Audit `n` pages, sampled evenly across the list. See [Sampling](#sampling-with---limit). |
 | `--only <ids>` | all checks | Comma-separated check ids. Only those findings are reported, and image fetches are skipped when no selected check needs them. |
 | `--json [path]` | off | Write the report as JSON to `path`, or to stdout for `-` or a bare `--json`. The table then goes to stderr. |
 | `--fail-on <level>` | `error` | `error`, `warn` or `never`. |
@@ -67,10 +67,18 @@ Exit codes:
 - One retry after a short pause on a 5xx response or a network error. Timeouts and 4xx responses are not retried.
 - The sitemap decides what is audited. Sitemap entries on a different origin than the sitemap are skipped. Page links are never followed.
 - The image is read as a stream. Only its first bytes are kept, so large images do not sit in memory.
-- Only the first `og:image` on a page is audited. Pages that list a fallback image second (see `includeDefaultImageFallback`) are judged on the first one, which is the one most crawlers use.
+- Only the first `og:image` on a page is audited. Pages that list a fallback image second (see `includeDefaultImageFallback`) are judged on the first one. That is the image platforms use, so a broken fallback behind a healthy first image does not affect sharing.
 - The whole HTML document is read, not just `<head>`, because Next.js can stream metadata into `<body>` for user agents it does not recognise as crawlers.
 
 The audit does not log in. Do not point it at a site, preview deployment or route that needs credentials: it will see the login wall, as a crawler would.
+
+## Sampling with `--limit`
+
+`--limit n` audits `n` pages spread evenly across the full list, not the first `n`. On a 5,000-URL site, `--limit 20` is not 20 neighbouring blog posts.
+
+The rule: read the whole list in sitemap order (all sitemap files, in index order), remove duplicates, then take the URL at position `floor(i * total / n)` for `i` from `0` to `n - 1`. The first URL is always included. The same list and the same `n` give the same sample every run, so a CI trend line compares like with like. If `n` is at least the number of URLs, everything is audited. The same rule applies to `--urls`. A note on stderr says how many pages were sampled.
+
+Because the sample needs the whole list, the sitemap files are all read before any page is audited.
 
 ## Checks
 
@@ -125,17 +133,25 @@ The image URL returned a non-2xx response, or the request failed or timed out. C
 npx og-route-kit check --url "https://example.com/api/og?title=Hello"
 ```
 
-#### `image-not-png` (error)
+#### `image-format` (error or warn)
 
-The `content-type` is not an image, or the body does not start with the PNG signature. Both are checked because neither is enough: error pages are often served with `200` and `content-type: image/png`.
+The `content-type` decides the level, and the body has to back it up:
 
-This is the failure mode a tag linter cannot see: the page looks fine and the shared card is empty.
+| Content type | Level | Why |
+| --- | --- | --- |
+| `image/png`, `image/jpeg` | pass | Rendered by every scraper. |
+| `image/webp`, `image/gif`, `image/avif` | warn | Rendered by most scrapers, but some fail on them, WhatsApp in particular. |
+| anything else: `image/svg+xml`, `image/bmp`, `image/tiff`, `text/html`, no content-type | error | Not rendered, or not an image at all. |
+
+The message names the content type the server actually sent.
+
+Neither the header nor the body is enough alone, so both are read. Error pages are often served with `200` and `content-type: image/png`, and that is an error whatever the header says: a PNG or JPEG content type needs a PNG or JPEG body, and any image type with an empty, HTML or SVG/XML body fails. This is the failure mode a tag linter cannot see: the page looks fine and the shared card is empty.
 
 ```bash
 npx og-route-kit check --url "https://example.com/api/og?title=Hello"
 ```
 
-JPEG, GIF and WebP images are reported here too, with what the body looks like, because the size checks read PNG headers. If you serve those on purpose, this check will fire on every page that does.
+Width and height are read from PNG headers only. A JPEG passes this check but its dimensions are not checked by `image-size`.
 
 #### `image-too-large` (error)
 
@@ -153,11 +169,11 @@ Simpler cards compress better: fewer gradients, shadows and photos. Re-export an
 npx og-route-kit export --url "https://example.com/api/og?title=Hello" --out /tmp/og.png && ls -l /tmp/og.png
 ```
 
-#### `image-size` (warn or error)
+#### `image-size` (warn)
 
-The PNG is not 1200x630, which is the 1.91:1 shape Facebook, LinkedIn, Slack and X crop for.
+The PNG is under 1200 pixels wide, or its shape is not within 2% of 1200:630 (1.91:1), the shape Facebook, LinkedIn, Slack and X crop for.
 
-It is a warning for an image that is off-size but usable, such as 1200x675. It is an error when the image is under 600x315, or when the aspect ratio is outside 1.6 to 2.1, because previews will be cropped badly or shown small.
+1200x630 passes, and so does anything larger with the same shape: 2400x1260 and 2400x1256 are fine (retina renders), 3600x1890 is fine. 800x400 is not (too small), and neither are square, tall, or 1200x675 images (wrong shape, so previews are cropped). The message says what to use instead.
 
 ```tsx
 export const GET = createOgRoute({ size: "og", /* … */ }); // 1200x630
@@ -189,7 +205,7 @@ No `twitter:card`. X cannot tell which card layout you want. `createSocialMetada
 
 #### `twitter-image-missing` (warn)
 
-`twitter:card` is `summary_large_image` but there is no `twitter:image`. X may fall back to `og:image`; setting it explicitly removes the guess.
+`twitter:card` is `summary_large_image`, there is no `twitter:image`, and there is no usable `og:image` either. X falls back to `og:image`, so this is not reported while the page has an absolute `og:image` that is not an error (a WebP, GIF or AVIF one still counts as usable). Fix the `og:image` first, or add `twitter:image`.
 
 ### Across pages
 
@@ -227,7 +243,7 @@ social.website({ /* … */ image: { title: "Pricing", description: "Usage-based.
 }
 ```
 
-- `image` is `null` when the page has no `og:image`, or when no selected check needed the image. `width` and `height` are `null` when the body is not a PNG.
+- `image` is `null` when the page has no `og:image`, or when no selected check needed the image. `width` and `height` are `null` when the body is not a PNG: dimensions are read from PNG headers only.
 - `image-duplicate` findings also carry `pages`, the other pages that share the image.
 - `fixFirst` is every finding grouped by id and level, errors first, then by pages affected.
 - Nothing but JSON is written to stdout with `--json`. The table, notes and progress go to stderr, without colour.
@@ -243,5 +259,5 @@ npx og-route-kit audit --sitemap "$SITE_URL/sitemap.xml" --limit 100 --fail-on e
 ```
 
 - Use `--fail-on error` to gate on broken sharing, and `--fail-on warn` once the site is clean and you want it to stay that way.
-- Use `--limit` on large sites so a run stays short and polite. Pages are taken in sitemap order.
+- Use `--limit` on large sites so a run stays short and polite. The pages are a deterministic spread across the sitemap, not the first `n`.
 - Audit the production URL. Preview deployments behind authentication return a login page to the audit.

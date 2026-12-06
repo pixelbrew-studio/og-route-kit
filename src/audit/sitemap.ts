@@ -9,8 +9,6 @@ export interface SitemapDocument {
 }
 
 export interface CollectSitemapOptions {
-  /** Stop once this many page URLs are collected. */
-  limit?: number | undefined;
   /** Reads a sitemap from a URL or a local path. Injected so tests need no network. */
   readSource: (source: string) => Promise<string>;
   onNote?: ((note: string) => void) | undefined;
@@ -33,20 +31,16 @@ export function parseSitemap(xml: string): SitemapDocument {
 
 /**
  * Walks a sitemap, following sitemap indexes up to MAX_SITEMAP_DEPTH levels, and returns
- * the page URLs in sitemap order. Only same-origin entries are kept when the sitemap is a
+ * every page URL in sitemap order. `--limit` is applied afterwards with `sampleEvenly`, so
+ * the whole sitemap is read first. Only same-origin entries are kept when the sitemap is a
  * URL: the sitemap decides what gets audited, and it cannot point the audit elsewhere.
  */
 export async function collectSitemapUrls(source: string, options: CollectSitemapOptions): Promise<string[]> {
-  const limit = options.limit ?? Number.POSITIVE_INFINITY;
   const rootBase = isHttpUrl(source) ? new URL(source) : null;
   const pages = new Set<string>();
   let filesRead = 0;
 
   async function visit(location: string, depth: number): Promise<void> {
-    if (pages.size >= limit) {
-      return;
-    }
-
     if (filesRead >= MAX_SITEMAP_FILES) {
       options.onNote?.(`Stopped after reading ${MAX_SITEMAP_FILES} sitemap files`);
       return;
@@ -58,10 +52,6 @@ export async function collectSitemapUrls(source: string, options: CollectSitemap
     const base = isHttpUrl(location) ? location : undefined;
 
     for (const loc of document.locs) {
-      if (pages.size >= limit) {
-        return;
-      }
-
       const resolved = resolveLoc(loc, base);
 
       if (!resolved) {
@@ -87,6 +77,18 @@ export async function collectSitemapUrls(source: string, options: CollectSitemap
   await visit(source, 0);
 
   return [...pages];
+}
+
+/**
+ * An even, deterministic spread of `count` items: item `floor(i * length / count)` for each `i`.
+ * The first item is always included, and the same input gives the same sample every run.
+ */
+export function sampleEvenly<T>(items: readonly T[], count: number): T[] {
+  if (count >= items.length) {
+    return [...items];
+  }
+
+  return Array.from({ length: count }, (_, index) => items[Math.floor((index * items.length) / count)] as T);
 }
 
 function resolveLoc(loc: string, base: string | undefined): string | null {

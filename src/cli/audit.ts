@@ -6,7 +6,7 @@ import type { CheckId, FailOn } from "../audit/types.js";
 import { readSitemapSource } from "../audit/fetch.js";
 import { exitCodeFor, formatReport } from "../audit/report.js";
 import { runAudit } from "../audit/run.js";
-import { collectSitemapUrls } from "../audit/sitemap.js";
+import { collectSitemapUrls, sampleEvenly } from "../audit/sitemap.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS } from "./fetch-png.js";
 import { optionalPositiveInteger } from "./args.js";
 import type { Flags } from "./args.js";
@@ -185,13 +185,17 @@ async function resolvePages(
     pages = parseUrlList(value === "-" ? await io.readStdin() : await readFile(value, "utf8"));
   } else {
     pages = await collectSitemapUrls(value, {
-      limit: options.limit,
       readSource: (source) => readSitemapSource(source, network),
       onNote: (note) => notes.push(note),
     });
   }
 
-  pages = [...new Set(pages)].slice(0, options.limit);
+  pages = [...new Set(pages)];
+
+  if (options.limit !== undefined && pages.length > options.limit) {
+    notes.push(`Sampling ${options.limit} of ${pages.length} pages, evenly spread across the list`);
+    pages = sampleEvenly(pages, options.limit);
+  }
 
   if (pages.length === 0) {
     throw new Error("No page URLs to audit");

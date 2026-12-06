@@ -5,7 +5,7 @@ export const CHECK_IDS = [
   "image-missing",
   "image-relative",
   "image-unreachable",
-  "image-not-png",
+  "image-format",
   "image-too-large",
   "image-heavy",
   "image-size",

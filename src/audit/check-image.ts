@@ -4,10 +4,12 @@ export const HEAVY_IMAGE_BYTES = 300_000;
 export const MAX_IMAGE_BYTES = 5_000_000;
 export const IDEAL_WIDTH = 1200;
 export const IDEAL_HEIGHT = 630;
-export const MIN_WIDTH = 600;
-export const MIN_HEIGHT = 315;
-export const MIN_ASPECT = 1.6;
-export const MAX_ASPECT = 2.1;
+/** 1200x630 and any larger image of the same shape pass; the shape may be off by this fraction. */
+export const ASPECT_TOLERANCE = 0.02;
+
+const IDEAL_ASPECT = IDEAL_WIDTH / IDEAL_HEIGHT;
+const RELIABLE_TYPES: readonly string[] = ["image/png", "image/jpeg"];
+const PARTIAL_TYPES: readonly string[] = ["image/webp", "image/gif", "image/avif"];
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 const IHDR_END = 24;
@@ -66,23 +68,10 @@ export function checkImage(probe: ImageProbe, maxBytes: number): Finding[] {
   const findings: Finding[] = [];
   const contentType = (probe.contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   const header = readPngHeader(probe.head);
-  const sniffed = sniffContent(probe.head);
+  const format = checkFormat(contentType, probe.head, header !== null);
 
-  if (!contentType.startsWith("image/")) {
-    findings.push({
-      id: "image-not-png",
-      level: "error",
-      message: `image is served as ${contentType || "no content-type"}${sniffed ? ` and the body looks like ${sniffed}` : ""}, not an image`,
-    });
-  } else if (!hasPngSignature(probe.head)) {
-    const body = sniffed ? `looks like ${sniffed}` : probe.head.byteLength === 0 ? "is empty" : "is not PNG data";
-    findings.push({
-      id: "image-not-png",
-      level: "error",
-      message: `image is served as ${contentType} but the body ${body}, not a PNG`,
-    });
-  } else if (!header) {
-    findings.push({ id: "image-not-png", level: "error", message: "PNG signature is present but the IHDR header is missing or corrupt" });
+  if (format) {
+    findings.push(format);
   }
 
   const limit = Math.min(maxBytes, MAX_IMAGE_BYTES);
@@ -113,34 +102,62 @@ export function checkImage(probe: ImageProbe, maxBytes: number): Finding[] {
   return findings;
 }
 
-function checkDimensions({ width, height }: PngHeader): Finding | null {
-  if (width === IDEAL_WIDTH && height === IDEAL_HEIGHT) {
+/**
+ * `image-format`: the content type decides the level (PNG and JPEG pass, WebP, GIF and AVIF warn,
+ * everything else errors), and the body must back the content type up. An HTML error page served
+ * as `image/png` is an error whatever the header says.
+ */
+function checkFormat(contentType: string, head: Uint8Array, hasPngHeader: boolean): Finding | null {
+  const sniffed = sniffContent(head);
+  const named = contentType || "no content-type";
+
+  if (!contentType.startsWith("image/")) {
+    return { id: "image-format", level: "error", message: `image is served as ${named}${sniffed ? ` and the body looks like ${sniffed}` : ""}, not an image` };
+  }
+
+  if (head.byteLength === 0) {
+    return { id: "image-format", level: "error", message: `image is served as ${contentType} but the body is empty` };
+  }
+
+  if (sniffed === "HTML" || sniffed === "SVG/XML") {
+    return { id: "image-format", level: "error", message: `image is served as ${contentType} but the body looks like ${sniffed}` };
+  }
+
+  if (RELIABLE_TYPES.includes(contentType)) {
+    if (hasPngSignature(head) && !hasPngHeader) {
+      return { id: "image-format", level: "error", message: `image is served as ${contentType}; the PNG signature is present but the IHDR header is missing or corrupt` };
+    }
+
+    if (!hasPngSignature(head) && sniffed !== "JPEG") {
+      return { id: "image-format", level: "error", message: `image is served as ${contentType} but the body is not PNG or JPEG data` };
+    }
+
     return null;
   }
 
+  if (PARTIAL_TYPES.includes(contentType)) {
+    return { id: "image-format", level: "warn", message: `image is ${contentType}; it renders on most scrapers but fails on some, WhatsApp in particular. Use PNG or JPEG` };
+  }
+
+  return { id: "image-format", level: "error", message: `image is ${contentType}; link previews render PNG and JPEG reliably, not this. Use PNG or JPEG` };
+}
+
+/** Passes 1200x630 and any larger image within 2% of that shape, so 2x and 3x renders are fine. */
+function checkDimensions({ width, height }: PngHeader): Finding | null {
   const aspect = width / height;
+  const shapeOff = Math.abs(aspect / IDEAL_ASPECT - 1) > ASPECT_TOLERANCE;
+
+  if (width >= IDEAL_WIDTH && !shapeOff) {
+    return null;
+  }
+
   const dimensions = `${width}x${height}`;
-
-  if (width < MIN_WIDTH || height < MIN_HEIGHT) {
-    return {
-      id: "image-size",
-      level: "error",
-      message: `image is ${dimensions}, under the ${MIN_WIDTH}x${MIN_HEIGHT} minimum for large previews`,
-    };
-  }
-
-  if (aspect < MIN_ASPECT || aspect > MAX_ASPECT) {
-    return {
-      id: "image-size",
-      level: "error",
-      message: `image is ${dimensions} (${aspect.toFixed(2)}:1); previews expect about 1.91:1 and will be cropped`,
-    };
-  }
+  const reason = shapeOff ? `${aspect.toFixed(2)}:1, not the 1.91:1 previews are cropped to` : `under ${IDEAL_WIDTH} wide`;
 
   return {
     id: "image-size",
     level: "warn",
-    message: `image is ${dimensions}, not the recommended ${IDEAL_WIDTH}x${IDEAL_HEIGHT}`,
+    message: `image is ${dimensions} (${reason}); use ${IDEAL_WIDTH}x${IDEAL_HEIGHT} or a larger image of the same shape, such as 2400x1260 (${dimensions} is not fine)`,
   };
 }
 
