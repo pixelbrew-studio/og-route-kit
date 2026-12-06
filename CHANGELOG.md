@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.2.0
+
+New: `og-route-kit audit`, a whole-site check for the sharing tags and images people never look at until a link previews wrong.
+
+```bash
+npx og-route-kit audit --sitemap https://example.com/sitemap.xml
+npx og-route-kit audit --url https://example.com/blog/post --json report.json
+```
+
+It crawls a sitemap (indexes followed two levels deep, `.gz` unzipped), a list of URLs, or a single page, then reports what is broken on each page and what is broken across pages. No new runtime dependencies, no browser: it fetches HTML and image headers only.
+
+### Checks
+
+- **Page**: `page-unreachable`, `title-missing`, `description-missing`.
+- **Image tag**: `image-missing` (no `og:image`), `image-format` (PNG and JPEG pass; WebP, GIF and AVIF warn; anything else is an error).
+- **Image file**: `image-unreachable`, `image-size` — reads PNG, JPEG (SOF past EXIF/ICC) and WebP (VP8, VP8L, VP8X) headers and flags images narrower than 1200 px or outside 2% of the 1.9047 ratio a 1200x630 card needs, `image-too-large` (over 5 MB, X's limit).
+- **Text and URL tags**: absolute `og:url`, `og:title` and `og:description` presence, and relative or empty values.
+- **Twitter / X**: `twitter-card-missing`, and `twitter-image-missing` only when no usable `og:image` exists, so a page with a good card is not flagged twice.
+- **Across pages**: `image-duplicate` — several pages sharing one card means the card says nothing about any of them.
+
+### Options
+
+`--sitemap`, `--urls` (file or `-` for stdin), `--url` (repeatable), `--limit` (even sampling across the whole list, deterministic run to run), `--only` (a subset of checks, skipping image fetches nobody asked for), `--concurrency` (default 4, capped at 8), `--timeout`, `--max-bytes`, `--json [path]` (report on stdout, table on stderr), `--fail-on error|warn|never`, `--quiet`.
+
+Exit codes: `0` nothing at or above `--fail-on`, `1` findings, `2` usage error or the page list could not be read.
+
+### Docs
+
+- [`docs/audit.md`](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/audit.md): every check with an example finding, the sampling rule, the JSON report shape, and a GitHub Action that runs the audit on a schedule.
+- The README's "Audit any site" section opens with the two commands above.
+
 ## 0.1.0
 
 First public release. A narrow toolkit for typed Open Graph image routes in Next.js App Router projects.
