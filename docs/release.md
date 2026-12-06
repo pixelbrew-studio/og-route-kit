@@ -1,10 +1,10 @@
-# Future npm Release Checklist
+# npm Release Checklist
 
-This repository is GitHub-first for now. Do not publish to npm until the route kit has been dogfooded in at least one real Next app and the API is stable enough to support.
+`og-route-kit` is published on npm. The checklist below is what to confirm before each release.
 
-Status (2026-12-06): the dogfooding precondition is met (Pixelbrew's landing page runs `createOgRoute` and `createSocialMetadata` from tag `v0.1.0-dogfood.20260630`), and the npm name `og-route-kit` is unclaimed.
+Status (2026-12-06): `0.1.0` is on npm. Pixelbrew's landing page dogfoods `createOgRoute` and `createSocialMetadata` (from tag `v0.1.0-dogfood.20260630`).
 
-## Publish Only When These Are True
+## Before Each Release
 
 - A real app uses `createOgRoute` and `createSocialMetadata` without package-local assumptions.
 - The README quickstart matches the dogfooded route exactly.
@@ -17,19 +17,23 @@ Status (2026-12-06): the dogfooding precondition is met (Pixelbrew's landing pag
 
 ## Publishing
 
-The first public version is `0.1.0` (`package.json` and `CHANGELOG.md` already say so). There are two ways to publish a version; both end with the same package on npm.
+Releases are published only by [`release.yml`](../.github/workflows/release.yml), using npm trusted publishing over OIDC. No `NPM_TOKEN` secret, or any other npm credential, is stored in the repository or needed in CI.
 
-### Local publish
+To release:
 
-1. `npm login` as a maintainer with publish rights to `og-route-kit`.
-2. From a clean checkout of `main`, run `pnpm run ci && npm publish --provenance=false`. Provenance only works from CI, so local publishes turn it off.
-3. Push the matching tag: `git tag v<version> && git push origin v<version>`. The workflow below runs, sees the version is already published, and skips.
-
-### Tag-driven workflow
-
-1. Add an `NPM_TOKEN` secret (an npm automation token with publish rights) in the GitHub repository settings.
+1. Bump the version in `package.json` and `CHANGELOG.md` on `main`.
 2. From a clean `main`, run `git tag v<version> && git push origin v<version>`.
 
-[`release.yml`](../.github/workflows/release.yml) runs on every `v*` tag push. It fails before publishing if the tag does not match the `package.json` version, runs `pnpm run ci`, then publishes with npm provenance. If that version already exists on npm, it prints a notice and skips publishing, so a tag push after a local publish succeeds. If the registry check itself fails (anything other than "not found"), the workflow fails instead of guessing.
+The workflow runs on every `v*` tag push. It installs npm 11 (trusted publishing needs npm 11.5.1 or newer, and Node 22 ships npm 10.x), fails if the tag does not match the `package.json` version, runs `pnpm run ci`, then runs `npm publish --provenance --access public`. npm authenticates the job through GitHub's OIDC token (`id-token: write`) and the trusted publisher configured for this repository and workflow. If that version already exists on npm, the workflow prints a notice and skips publishing. If the registry check itself fails (anything other than "not found"), the workflow fails instead of guessing.
+
+There is no token fallback. If OIDC authentication fails, the publish step fails and the release does not happen; fix the trusted publisher settings and re-run the job rather than adding a token.
+
+### Trusted publisher settings
+
+On the package settings page on npmjs.com, the trusted publisher connection must point at repository `pixelbrew-studio/og-route-kit`, workflow filename `release.yml`, with "Allow npm publish" enabled. Renaming the workflow file or moving the repository breaks the connection until it is updated there.
+
+### First publish of a new package name
+
+A trusted publisher can only be attached to a package that already exists on npm, so a brand-new package name cannot be published by this workflow first. A maintainer with 2FA must publish the first version by hand (a staged publish, then approval with 2FA), then add the trusted publisher on the package settings page. Every later version goes through the tag-driven workflow. `og-route-kit` itself is already on npm, so this applies only to new package names.
 
 Keep using `pnpm pack --dry-run` as a package-shape check.
