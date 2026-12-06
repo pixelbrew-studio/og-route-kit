@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -52,6 +53,20 @@ export function makePng(width: number, height: number, totalBytes = 0): Buffer {
 
 /** Starts with a JPEG signature; enough for the format check. */
 export const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+
+/** Real JPEG and WebP files made with an image encoder, named after what they contain. */
+export function fixture(name: string): Buffer {
+  return readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
+}
+
+/** Inserts APP segments (such as EXIF or an ICC profile) after the SOI marker, pushing the SOF marker far into the file. */
+export function withLeadingSegments(jpeg: Buffer, segmentBytes: number, count: number): Buffer {
+  const segment = Buffer.alloc(2 + 2 + segmentBytes);
+  segment.set([0xff, 0xe2]);
+  segment.writeUInt16BE(2 + segmentBytes, 2);
+
+  return Buffer.concat([jpeg.subarray(0, 2), ...Array.from({ length: count }, () => segment), jpeg.subarray(2)]);
+}
 
 export type MetaInput = Record<string, string | string[]>;
 

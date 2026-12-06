@@ -1,4 +1,4 @@
-import { readPngHeader } from "./check-image.js";
+import { readImageSize } from "./check-image.js";
 import { IMAGE_PROBE_CHECKS, checkPage, findDuplicateImages } from "./checks.js";
 import { mapPool, probeImage, probePage } from "./fetch.js";
 import type { NetworkOptions } from "./fetch.js";
@@ -51,7 +51,7 @@ export async function runAudit(config: AuditConfig): Promise<AuditReport> {
 
   const pages: PageResult[] = probes.map((probe) => {
     const findings = [...checkPage(probe, config.maxBytes), ...(duplicates.get(probe.url) ? [duplicates.get(probe.url) as Finding] : [])];
-    const header = probe.image ? readPngHeader(probe.image.head) : null;
+    const header = probe.image ? readImageSize(probe.image.head) : null;
 
     return {
       url: probe.url,

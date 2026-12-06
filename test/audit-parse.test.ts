@@ -2,11 +2,11 @@ import { gzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { hasPngSignature, readPngHeader, sniffContent } from "../src/audit/check-image.js";
+import { hasPngSignature, readImageSize, readJpegSize, readPngHeader, readWebpSize, sniffContent } from "../src/audit/check-image.js";
 import { parseMeta } from "../src/audit/parse-meta.js";
 import { collectSitemapUrls, parseSitemap, sampleEvenly } from "../src/audit/sitemap.js";
 import { readSitemapSource } from "../src/audit/fetch.js";
-import { REAL_PNG, makePng, send, startServer } from "./helpers/audit.js";
+import { REAL_PNG, fixture, makePng, send, startServer, withLeadingSegments } from "./helpers/audit.js";
 
 describe("parseMeta", () => {
   it("reads property and name attributes in any order and quote style", () => {
@@ -91,6 +91,56 @@ describe("PNG header reader", () => {
     expect(sniffContent(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("JPEG");
     expect(sniffContent(new TextEncoder().encode("GIF89a"))).toBe("GIF");
     expect(sniffContent(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+});
+
+describe("JPEG and WebP size readers", () => {
+  it("reads JPEG dimensions from the SOF marker: baseline and progressive", () => {
+    expect(readJpegSize(fixture("jpeg-baseline-1200x630.jpg"))).toEqual({ width: 1200, height: 630 });
+    expect(readJpegSize(fixture("jpeg-progressive-2400x1260.jpg"))).toEqual({ width: 2400, height: 1260 });
+    expect(readJpegSize(fixture("jpeg-800x400.jpg"))).toEqual({ width: 800, height: 400 });
+  });
+
+  it("walks past large EXIF/ICC-style segments before the SOF marker", () => {
+    const padded = withLeadingSegments(fixture("jpeg-baseline-1200x630.jpg"), 60_000, 3);
+
+    expect(padded.byteLength).toBeGreaterThan(180_000);
+    expect(readJpegSize(padded)).toEqual({ width: 1200, height: 630 });
+  });
+
+  it("returns null for a truncated JPEG, one with no frame header before the scan, and non-JPEG data", () => {
+    const jpeg = fixture("jpeg-baseline-1200x630.jpg");
+
+    expect(readJpegSize(jpeg.subarray(0, 40))).toBeNull();
+    expect(readJpegSize(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 4, 0, 0, 1, 2, 3]))).toBeNull();
+    expect(readJpegSize(REAL_PNG)).toBeNull();
+    expect(readJpegSize(new Uint8Array())).toBeNull();
+  });
+
+  it("reads WebP dimensions from VP8, VP8L and VP8X chunks", () => {
+    const lossy = fixture("webp-lossy-1200x630.webp");
+    const lossless = fixture("webp-lossless-2400x1260.webp");
+    const extended = fixture("webp-extended-1200x630.webp");
+
+    expect(lossy.toString("latin1", 12, 16)).toBe("VP8 ");
+    expect(lossless.toString("latin1", 12, 16)).toBe("VP8L");
+    expect(extended.toString("latin1", 12, 16)).toBe("VP8X");
+    expect(readWebpSize(lossy)).toEqual({ width: 1200, height: 630 });
+    expect(readWebpSize(lossless)).toEqual({ width: 2400, height: 1260 });
+    expect(readWebpSize(extended)).toEqual({ width: 1200, height: 630 });
+    expect(readWebpSize(fixture("webp-lossy-600x600.webp"))).toEqual({ width: 600, height: 600 });
+  });
+
+  it("returns null for truncated or non-WebP data", () => {
+    expect(readWebpSize(fixture("webp-lossy-1200x630.webp").subarray(0, 20))).toBeNull();
+    expect(readWebpSize(REAL_PNG)).toBeNull();
+  });
+
+  it("readImageSize picks the reader by signature", () => {
+    expect(readImageSize(REAL_PNG)).toEqual({ width: 1, height: 1 });
+    expect(readImageSize(fixture("jpeg-800x400.jpg"))).toEqual({ width: 800, height: 400 });
+    expect(readImageSize(fixture("webp-lossless-2400x1260.webp"))).toEqual({ width: 2400, height: 1260 });
+    expect(readImageSize(new TextEncoder().encode("<!doctype html>"))).toBeNull();
   });
 });
 

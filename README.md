@@ -1,11 +1,11 @@
 # og-route-kit
 
 [![CI](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/pixelbrew-studio/og-route-kit/blob/main/LICENSE)
 
 Typed `next/og` image routes from your own TSX cards, with query-param defaults, metadata helpers, and a CLI to check and export. For Next.js App Router projects. Not a hosted renderer, visual editor, or template marketplace.
 
-![A 1200x630 Open Graph card reading "Ship better social cards.", rendered by og-route-kit's own route](demo/cards/product-card.png)
+![A 1200x630 Open Graph card reading "Ship better social cards.", rendered by og-route-kit's own route](https://raw.githubusercontent.com/pixelbrew-studio/og-route-kit/main/demo/cards/product-card.png)
 
 ```bash
 npm i og-route-kit
@@ -35,7 +35,7 @@ export const metadata = social.website({
 });
 ```
 
-[Demo](https://pixelbrew-studio.github.io/og-route-kit/) · [Usage](#usage) · [API](#api) · [CLI](#cli) · [Changelog](CHANGELOG.md)
+[Demo](https://pixelbrew-studio.github.io/og-route-kit/) · [Usage](#usage) · [API](#api) · [CLI](#cli) · [Changelog](https://github.com/pixelbrew-studio/og-route-kit/blob/main/CHANGELOG.md)
 
 ## What you get over calling `next/og` directly
 
@@ -93,7 +93,7 @@ export const GET = createOgRoute({
 });
 ```
 
-The card is a plain component that returns Satori-compatible JSX. The example app has [three complete cards](examples/next-app/og).
+The card is a plain component that returns Satori-compatible JSX. The example app has [three complete cards](https://github.com/pixelbrew-studio/og-route-kit/tree/main/examples/next-app/og).
 
 ### Metadata
 
@@ -249,7 +249,7 @@ pnpm --filter og-route-kit-next-app-example exec next dev -p 3000
 
 Open `http://localhost:3000/api/og?title=Hello&description=World`. The route should return a `1200 x 630` PNG.
 
-The cards shown in this README and on the [demo page](https://pixelbrew-studio.github.io/og-route-kit/) in [`demo/cards`](demo/cards) are real output of the example routes, exported with `og-route-kit export`.
+The cards shown in this README and on the [demo page](https://pixelbrew-studio.github.io/og-route-kit/) in [`demo/cards`](https://github.com/pixelbrew-studio/og-route-kit/tree/main/demo/cards) are real output of the example routes, exported with `og-route-kit export`.
 
 ## Development
 
@@ -278,8 +278,8 @@ That starts the example app, checks the OG route, exports a test PNG to `.contex
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow.
+Read [CONTRIBUTING.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow.
 
 ## Release
 
-Releases are published from a version tag by [`release.yml`](.github/workflows/release.yml). The checklist lives in [docs/release.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/release.md).
+Releases are published from a version tag by [`release.yml`](https://github.com/pixelbrew-studio/og-route-kit/blob/main/.github/workflows/release.yml). The checklist lives in [docs/release.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/release.md).

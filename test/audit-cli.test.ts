@@ -8,7 +8,7 @@ import { runAudit } from "../src/audit/run.js";
 import type { AuditReport, CheckId } from "../src/audit/types.js";
 import { parseFlags } from "../src/cli/args.js";
 import { parseAuditFlags, parseUrlList, runAuditCommand } from "../src/cli/audit.js";
-import { GOOD_META, JPEG_BYTES, REAL_PNG, captureIo, html, makePng, send, startServer } from "./helpers/audit.js";
+import { GOOD_META, JPEG_BYTES, REAL_PNG, captureIo, fixture, withLeadingSegments, html, makePng, send, startServer } from "./helpers/audit.js";
 import type { MetaInput, TestServer } from "./helpers/audit.js";
 
 let server: TestServer;
@@ -32,6 +32,9 @@ beforeAll(async () => {
       "/img/retina.png": send(200, "image/png", makePng(2400, 1256, 60_000)),
       "/img/small.png": send(200, "image/png", makePng(400, 200, 10_000)),
       "/img/photo.jpg": send(200, "image/jpeg", Buffer.concat([JPEG_BYTES, Buffer.alloc(50_000)])),
+      "/img/photo-1200.jpg": send(200, "image/jpeg", fixture("jpeg-baseline-1200x630.jpg")),
+      "/img/photo-padded.jpg": send(200, "image/jpeg", withLeadingSegments(fixture("jpeg-progressive-2400x1260.jpg"), 60_000, 3)),
+      "/img/photo-small.jpg": send(200, "image/jpeg", fixture("jpeg-800x400.jpg")),
       "/img/pic.webp": send(200, "image/webp", Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBP"), Buffer.alloc(5_000)])),
       "/img/vector.svg": send(200, "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
       "/img/real.png": send(200, "image/png", REAL_PNG),
@@ -51,6 +54,9 @@ beforeAll(async () => {
       "/error-image": page(cleanPage(origin, "/error-image", "/img/error-page.png")),
       "/html-image": page(cleanPage(origin, "/html-image", "/img/html.png")),
       "/gone-image": page(cleanPage(origin, "/gone-image", "/img/gone.png")),
+      "/real-jpeg": page(cleanPage(origin, "/real-jpeg", "/img/photo-1200.jpg")),
+      "/padded-jpeg": page(cleanPage(origin, "/padded-jpeg", "/img/photo-padded.jpg")),
+      "/small-jpeg": page(cleanPage(origin, "/small-jpeg", "/img/photo-small.jpg")),
       "/jpeg-image": page(cleanPage(origin, "/jpeg-image", "/img/photo.jpg")),
       "/webp-image": page(cleanPage(origin, "/webp-image", "/img/pic.webp")),
       "/svg-image": page(cleanPage(origin, "/svg-image", "/img/vector.svg")),
@@ -138,6 +144,18 @@ describe("audit command: end to end", () => {
     expect(idsOf(report, "/warn-only")).toEqual(["title-long"]);
     expect(levelsOf(report, "/small-image")).toEqual(["warn"]);
     expect(result.code).toBe(0);
+  });
+
+  it("checks JPEG dimensions end to end, including a frame header far into the file", async () => {
+    const urls = ["/real-jpeg", "/padded-jpeg", "/small-jpeg"].map((path) => `${server.origin}${path}`).join("\n");
+    const report = (await run(["--urls", "-", "--json", "--fail-on", "never"], urls)).json as AuditReport;
+
+    expect(idsOf(report, "/real-jpeg")).toEqual([]);
+    expect(report.pages[0]?.image).toMatchObject({ contentType: "image/jpeg", width: 1200, height: 630 });
+    expect(report.pages[1]?.image).toMatchObject({ width: 2400, height: 1260 });
+    expect(idsOf(report, "/padded-jpeg")).toEqual([]);
+    expect(idsOf(report, "/small-jpeg")).toEqual(["image-size"]);
+    expect(report.pages[2]?.image).toMatchObject({ width: 800, height: 400 });
   });
 
   it("reports image-duplicate once per group, on the first page", async () => {
@@ -242,6 +260,8 @@ describe("audit command: sitemaps", () => {
     expect(first.json?.pages.map((page) => page.url.replace(server.origin, ""))).toEqual(["/clean", "/warn-only", "/heavy"]);
     expect(second.json?.pages.map((page) => page.url)).toEqual(first.json?.pages.map((page) => page.url));
     expect(first.err).toContain("Sampling 3 of 6 pages");
+    expect(first.out).not.toContain("Sampling");
+    expect(() => JSON.parse(first.out)).not.toThrow();
   });
 
   it("--limit samples across sitemap index files too", async () => {

@@ -66,7 +66,7 @@ Exit codes:
 - A plain `User-Agent`: `og-route-kit-audit (+https://github.com/pixelbrew-studio/og-route-kit)`.
 - One retry after a short pause on a 5xx response or a network error. Timeouts and 4xx responses are not retried.
 - The sitemap decides what is audited. Sitemap entries on a different origin than the sitemap are skipped. Page links are never followed.
-- The image is read as a stream. Only its first bytes are kept, so large images do not sit in memory.
+- The image is read as a stream. Only its first 256 KB are kept, which is enough to read the dimensions, so large images do not sit in memory.
 - Only the first `og:image` on a page is audited. Pages that list a fallback image second (see `includeDefaultImageFallback`) are judged on the first one. That is the image platforms use, so a broken fallback behind a healthy first image does not affect sharing.
 - The whole HTML document is read, not just `<head>`, because Next.js can stream metadata into `<body>` for user agents it does not recognise as crawlers.
 
@@ -151,8 +151,6 @@ Neither the header nor the body is enough alone, so both are read. Error pages a
 npx og-route-kit check --url "https://example.com/api/og?title=Hello"
 ```
 
-Width and height are read from PNG headers only. A JPEG passes this check but its dimensions are not checked by `image-size`.
-
 #### `image-too-large` (error)
 
 The image is over `--max-bytes` (default 8 MB) or over 5 MB. X rejects images over 5 MB. Facebook's limit is 8 MB. The audit uses the lower bound.
@@ -171,9 +169,11 @@ npx og-route-kit export --url "https://example.com/api/og?title=Hello" --out /tm
 
 #### `image-size` (warn)
 
-The PNG is under 1200 pixels wide, or its shape is not within 2% of 1200:630 (1.91:1), the shape Facebook, LinkedIn, Slack and X crop for.
+The image is under 1200 pixels wide, or its shape is not within 2% of 1200:630 (1.91:1), the shape Facebook, LinkedIn, Slack and X crop for.
 
 1200x630 passes, and so does anything larger with the same shape: 2400x1260 and 2400x1256 are fine (retina renders), 3600x1890 is fine. 800x400 is not (too small), and neither are square, tall, or 1200x675 images (wrong shape, so previews are cropped). The message says what to use instead.
+
+Dimensions are read from the file's own header, without decoding it, for PNG (the IHDR chunk), JPEG (the SOF marker, after any EXIF or ICC segments) and WebP (VP8, VP8L and VP8X). The same rule applies to all three. The format comes from the bytes, not the `content-type`. If the dimensions cannot be found, for example a JPEG whose frame header is past the first 256 KB, the check is skipped for that image rather than guessed.
 
 ```tsx
 export const GET = createOgRoute({ size: "og", /* … */ }); // 1200x630
@@ -243,7 +243,7 @@ social.website({ /* … */ image: { title: "Pricing", description: "Usage-based.
 }
 ```
 
-- `image` is `null` when the page has no `og:image`, or when no selected check needed the image. `width` and `height` are `null` when the body is not a PNG: dimensions are read from PNG headers only.
+- `image` is `null` when the page has no `og:image`, or when no selected check needed the image. `width` and `height` are `null` when the body is not a PNG, JPEG or WebP, or when its header cannot be read.
 - `image-duplicate` findings also carry `pages`, the other pages that share the image.
 - `fixFirst` is every finding grouped by id and level, errors first, then by pages affected.
 - Nothing but JSON is written to stdout with `--json`. The table, notes and progress go to stderr, without colour.

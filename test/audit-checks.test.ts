@@ -5,7 +5,7 @@ import { CHECKS, checkPage, findDuplicateImages } from "../src/audit/checks.js";
 import { buildFixFirst, buildReport, exitCodeFor, formatReport, summaryLine } from "../src/audit/report.js";
 import { CHECK_IDS } from "../src/audit/types.js";
 import type { CheckId, FailOn, Finding, PageResult } from "../src/audit/types.js";
-import { GOOD_META, JPEG_BYTES, goodImage, makePng, pageProbe } from "./helpers/audit.js";
+import { GOOD_META, JPEG_BYTES, fixture, goodImage, makePng, pageProbe } from "./helpers/audit.js";
 
 const MAX_BYTES = 8_000_000;
 
@@ -156,7 +156,7 @@ describe("checkImage", () => {
       expect(format({ head: makePng(1200, 630).subarray(0, 20) })).toMatchObject([{ level: "error" }]);
     });
 
-    it("does not read PNG dimensions from other formats", () => {
+    it("passes a JPEG whose frame header is past the head bytes we have, without an image-size finding", () => {
       expect(check({ contentType: "image/jpeg", head: new Uint8Array(JPEG_BYTES) }).map((finding) => finding.id)).toEqual([]);
     });
   });
@@ -195,6 +195,39 @@ describe("checkImage", () => {
       expect(found[0]?.message).toContain("1200x630");
       expect(found[0]?.message).toContain("2400x1260");
     }
+  });
+});
+
+describe("image-size on JPEG and WebP", () => {
+  const sized = (contentType: string, name: string) => checkImage(goodImage({ contentType, head: new Uint8Array(fixture(name)) }), MAX_BYTES);
+  const sizeFindings = (findings: Finding[]) => findings.filter((finding) => finding.id === "image-size");
+
+  it("passes JPEGs at 1200x630 and at a 2x of that shape", () => {
+    expect(sized("image/jpeg", "jpeg-baseline-1200x630.jpg")).toEqual([]);
+    expect(sized("image/jpeg", "jpeg-progressive-2400x1260.jpg")).toEqual([]);
+  });
+
+  it("warns on a small JPEG and names the real dimensions", () => {
+    const found = sizeFindings(sized("image/jpeg", "jpeg-800x400.jpg"));
+
+    expect(found).toMatchObject([{ id: "image-size", level: "warn" }]);
+    expect(found[0]?.message).toContain("800x400");
+  });
+
+  it("passes WebPs of every chunk type at the right size; the format warning is separate", () => {
+    for (const name of ["webp-lossy-1200x630.webp", "webp-lossless-2400x1260.webp", "webp-extended-1200x630.webp"]) {
+      const found = sized("image/webp", name);
+
+      expect(sizeFindings(found), name).toEqual([]);
+      expect(ids(found), name).toEqual(["image-format"]);
+    }
+  });
+
+  it("warns on a square WebP", () => {
+    const found = sizeFindings(sized("image/webp", "webp-lossy-600x600.webp"));
+
+    expect(found).toMatchObject([{ id: "image-size", level: "warn" }]);
+    expect(found[0]?.message).toContain("600x600");
   });
 });
 

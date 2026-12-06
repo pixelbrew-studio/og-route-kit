@@ -7,7 +7,8 @@ import type { ImageProbe } from "./types.js";
 export const USER_AGENT = "og-route-kit-audit (+https://github.com/pixelbrew-studio/og-route-kit)";
 export const DEFAULT_RETRY_DELAY_MS = 400;
 
-const HEAD_BYTES = 64;
+// Enough for a JPEG to get past EXIF and ICC profile segments to its SOF marker.
+const HEAD_BYTES = 256 * 1024;
 const PAGE_MAX_BYTES = 2_000_000;
 const SITEMAP_MAX_BYTES = 50_000_000;
 
@@ -88,11 +89,11 @@ export async function probeImage(url: string, options: NetworkOptions): Promise<
       }
 
       const declared = Number(response.headers.get("content-length"));
-      const body = await readBody(response, options.maxBytes);
+      const body = await readBody(response, options.maxBytes, HEAD_BYTES);
       const bytes = body.truncated && Number.isFinite(declared) ? Math.max(body.size, declared) : body.size;
 
       return {
-        value: { url, status: response.status, contentType, bytes, truncated: body.truncated, head: body.bytes.slice(0, HEAD_BYTES) },
+        value: { url, status: response.status, contentType, bytes, truncated: body.truncated, head: body.bytes },
         retry: false,
       };
     } catch (error) {
@@ -154,14 +155,15 @@ export async function mapPool<T, R>(items: readonly T[], concurrency: number, ta
 }
 
 interface Body {
-  /** The first `maxBytes` bytes. */
+  /** The first `keepBytes` bytes. */
   bytes: Uint8Array;
   /** Bytes read, which stops just past `maxBytes`. */
   size: number;
   truncated: boolean;
 }
 
-async function readBody(response: Response, maxBytes: number): Promise<Body> {
+/** Reads up to `maxBytes` of the body, counting all of it but keeping only the first `keepBytes`. */
+async function readBody(response: Response, maxBytes: number, keepBytes = maxBytes): Promise<Body> {
   if (!response.body) {
     return { bytes: new Uint8Array(), size: 0, truncated: false };
   }
@@ -169,6 +171,7 @@ async function readBody(response: Response, maxBytes: number): Promise<Body> {
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let kept = 0;
   let truncated = false;
 
   try {
@@ -179,8 +182,12 @@ async function readBody(response: Response, maxBytes: number): Promise<Body> {
         break;
       }
 
+      if (kept < keepBytes) {
+        chunks.push(value);
+        kept += value.byteLength;
+      }
+
       size += value.byteLength;
-      chunks.push(value);
 
       if (size > maxBytes) {
         truncated = true;
@@ -192,7 +199,7 @@ async function readBody(response: Response, maxBytes: number): Promise<Body> {
     reader.releaseLock();
   }
 
-  const bytes = new Uint8Array(Math.min(size, maxBytes));
+  const bytes = new Uint8Array(Math.min(size, keepBytes));
   let offset = 0;
 
   for (const chunk of chunks) {
