@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPreviewUrls, optionalPositiveInteger, parseFlags, requireString } from "../src/cli/args.js";
 
 import { assertPngResponseHeaders, assertPngSignature, fetchPng } from "../src/cli/fetch-png.js";
+import { runCli } from "../src/cli/run.js";
+import { COMMANDS, commandHelp } from "../src/cli/usage.js";
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -315,5 +317,71 @@ describe("CLI args", () => {
         expect(line).toContain("https://x.dev/og?");
       }
     });
+  });
+});
+
+describe("subcommand --help", () => {
+  const cases = [
+    { command: "export", flags: ["--url", "--out", "--max-bytes", "--timeout"] },
+    { command: "check", flags: ["--url", "--max-bytes", "--timeout"] },
+    { command: "preview", flags: ["--origin", "--route"] },
+    { command: "audit", flags: ["--sitemap", "--urls", "--url", "--json", "--fail-on", "--quiet"] },
+  ];
+
+  async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
+    let out = "";
+    let err = "";
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => ((out += String(chunk)), true));
+    const error = vi.spyOn(console, "error").mockImplementation((message) => void (err += `${message}\n`));
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => ((err += String(chunk)), true));
+
+    try {
+      return { code: await runCli(argv), out, err };
+    } finally {
+      write.mockRestore();
+      error.mockRestore();
+      stderr.mockRestore();
+    }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  for (const { command, flags } of cases) {
+    it(`${command} --help and -h print usage and exit 0 before validation`, async () => {
+      const long = await run([command, "--help"]);
+      const short = await run([command, "-h"]);
+
+      expect(long.code).toBe(0);
+      expect(long.err).toBe("");
+      expect(long.out).toContain(`  ${command} `);
+
+      for (const flag of flags) {
+        expect(long.out).toContain(flag);
+      }
+
+      expect(short).toEqual(long);
+    });
+  }
+
+  it("top-level help is built from the same per-command usage", async () => {
+    const top = await run([]);
+
+    expect(top.code).toBe(0);
+
+    for (const command of COMMANDS) {
+      expect(top.out).toContain(commandHelp(command).split("Usage:\n")[1]?.trimEnd());
+    }
+
+    expect((await run(["--help"])).out).toBe(top.out);
+  });
+
+  it("still exits 2 on a genuine usage error", async () => {
+    const result = await run(["audit"]);
+
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(result.err).toContain("Pass exactly one of --sitemap");
   });
 });

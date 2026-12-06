@@ -41,6 +41,13 @@ describe("checkPage", () => {
     expect(ids(audit({ "og:image": null }, { imageUrl: null, image: null }))).toEqual(["image-missing"]);
   });
 
+  it("accepts og:image:url, og:image:secure_url and twitter:image:src as the card", () => {
+    expect(audit({ "og:image": null, "og:image:url": "https://example.com/og.png" })).toEqual([]);
+    expect(audit({ "og:image": null, "og:image:secure_url": "https://example.com/og.png" })).toEqual([]);
+    expect(ids(audit({ "twitter:image": null, "twitter:image:src": "https://example.com/og.png" }, { image: goodImage({ status: 404 }) }))).toEqual(["image-unreachable"]);
+    expect(ids(audit({ "og:image": null, "twitter:image": null, "twitter:image:src": "https://example.com/og.png" }, { imageUrl: null, image: null }))).toEqual(["image-missing"]);
+  });
+
   it("image-relative", () => {
     expect(ids(audit({ "og:image": "/og.png" }))).toEqual(["image-relative"]);
     expect(ids(audit({ "og:image": "//cdn.example.com/og.png" }))).toEqual(["image-relative"]);
