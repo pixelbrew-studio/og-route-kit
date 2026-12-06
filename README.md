@@ -13,8 +13,6 @@ npm i og-route-kit
 
 `next` (>= 14) and `react` (>= 18.2) are peer dependencies: `npm i next react`. Node.js 20 or newer.
 
-> Until `0.1.0` is on npm, install from GitHub at a tag: `npm i github:pixelbrew-studio/og-route-kit#v0.1.0-dogfood.20260630`
-
 ```tsx
 // app/api/og/route.tsx
 import { createOgRoute } from "og-route-kit/next";

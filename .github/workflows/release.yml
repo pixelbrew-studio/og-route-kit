@@ -44,6 +44,19 @@ jobs:
         run: pnpm run ci
 
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if published="$(npm view "${name}@${version}" version 2>view-error.log)"; then
+            if [ "${published}" = "${version}" ]; then
+              echo "::notice::${name}@${version} is already on npm; skipping publish."
+              exit 0
+            fi
+          elif ! grep -q "E404" view-error.log; then
+            cat view-error.log >&2
+            echo "Could not check the npm registry for ${name}@${version}." >&2
+            exit 1
+          fi
+          npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
