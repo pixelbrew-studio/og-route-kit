@@ -5,8 +5,9 @@ import { dirname } from "node:path";
 import { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS, fetchPng } from "./fetch-png.js";
 import { buildPreviewUrls, optionalPositiveInteger, parseFlags, requireString } from "./args.js";
 import type { Flags } from "./args.js";
+import { runAuditCommand } from "./audit.js";
 
-type Command = "export" | "check" | "preview" | "help";
+type Command = "export" | "check" | "preview" | "audit" | "help";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,6 +21,8 @@ async function main(): Promise<void> {
       await checkImage(flags);
     } else if (command === "preview") {
       preview(flags);
+    } else if (command === "audit") {
+      process.exitCode = await runAuditCommand(flags);
     } else {
       help();
     }
@@ -80,6 +83,11 @@ Commands:
                                         Verify a PNG route is healthy
   preview [--origin <url>] [--route <path>]
                                         Print local preview URLs
+  audit (--sitemap <url|path> | --urls <file|-> | --url <page-url>)
+        [--concurrency <n>] [--timeout <ms>] [--max-bytes <n>] [--limit <n>]
+        [--only <check,check>] [--json [path|-]] [--fail-on <error|warn|never>] [--quiet]
+                                        Audit og:image tags and the images they point at.
+                                        Exit 0 clean, 1 findings, 2 usage or network failure
 `);
 }
 

@@ -2,7 +2,7 @@
 
 `og-route-kit` is intentionally narrow: typed Open Graph image routes for Next.js App Router projects.
 
-Good contributions make that workflow smaller, safer, or better documented. Avoid broad renderer abstractions, visual editors, hosted services, template marketplaces, and browser-accurate rendering unless the project direction changes explicitly.
+Good contributions make that workflow smaller, safer, or better documented. Verifying og:image output is in scope, as `audit` does; a general SEO crawler is not. Avoid broad renderer abstractions, visual editors, hosted services, template marketplaces, and browser-accurate rendering unless the project direction changes explicitly.
 
 ## Local Setup
 
