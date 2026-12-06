@@ -27,7 +27,12 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing (OIDC) needs npm CLI 11.5.1 or newer; Node 22 ships npm 10.x.
+      - name: Install npm 11
+        run: |
+          npm install -g npm@11
+          npm --version
 
       - name: Check tag matches package version
         run: |
@@ -57,6 +62,6 @@ jobs:
             echo "Could not check the npm registry for ${name}@${version}." >&2
             exit 1
           fi
+          # Authenticates over OIDC via the npm trusted publisher for release.yml.
+          # There is deliberately no token fallback: if OIDC fails, this step fails.
           npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
