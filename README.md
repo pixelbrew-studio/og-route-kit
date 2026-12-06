@@ -1,11 +1,11 @@
 # og-route-kit
 
 [![CI](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/pixelbrew-studio/og-route-kit/blob/main/LICENSE)
 
 Typed `next/og` image routes from your own TSX cards, with query-param defaults, metadata helpers, and a CLI to check and export. For Next.js App Router projects. Not a hosted renderer, visual editor, or template marketplace.
 
-![A 1200x630 Open Graph card reading "Ship better social cards.", rendered by og-route-kit's own route](demo/cards/product-card.png)
+![A 1200x630 Open Graph card reading "Ship better social cards.", rendered by og-route-kit's own route](https://raw.githubusercontent.com/pixelbrew-studio/og-route-kit/main/demo/cards/product-card.png)
 
 ```bash
 npm i og-route-kit
@@ -33,7 +33,7 @@ export const metadata = social.website({
 });
 ```
 
-[Demo](https://pixelbrew-studio.github.io/og-route-kit/) · [Usage](#usage) · [API](#api) · [CLI](#cli) · [Changelog](CHANGELOG.md)
+[Demo](https://pixelbrew-studio.github.io/og-route-kit/) · [Usage](#usage) · [API](#api) · [CLI](#cli) · [Changelog](https://github.com/pixelbrew-studio/og-route-kit/blob/main/CHANGELOG.md)
 
 ## What you get over calling `next/og` directly
 
@@ -43,7 +43,7 @@ export const metadata = social.website({
 | Deterministic text cleanup | Whitespace is collapsed and trimmed, and long values are truncated at `max`. Fields without a `max` are still capped at 512 characters. |
 | Cache headers | `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800` plus `X-Content-Type-Options: nosniff` by default. Override with `headers`. |
 | Metadata helper | `createSocialMetadata` emits Open Graph and Twitter metadata from the same inputs, with the same image list for both and an optional static PNG fallback. |
-| CLI | `check`, `export`, and `preview` against a running route. |
+| CLI | `check`, `export`, and `preview` against a running route, and `audit` for a whole site's `og:image`. |
 | Example cards | Product, article, and changelog cards, plus a runnable Next example app. |
 | What it does not do | No hosted renderer, no visual editor, and no CSS beyond what Satori (the renderer behind `next/og`) supports. |
 
@@ -91,7 +91,7 @@ export const GET = createOgRoute({
 });
 ```
 
-The card is a plain component that returns Satori-compatible JSX. The example app has [three complete cards](examples/next-app/og).
+The card is a plain component that returns Satori-compatible JSX. The example app has [three complete cards](https://github.com/pixelbrew-studio/og-route-kit/tree/main/examples/next-app/og).
 
 ### Metadata
 
@@ -142,6 +142,23 @@ npx og-route-kit export \
 ```
 
 Then point `defaultImage` at it, for example `defaultImage: "/og/default.png"`.
+
+## Audit any site
+
+Is sharing broken on your site, and where? `audit` reads every page in a sitemap, fetches the `og:image` each one points at, and checks the bytes: reachable, a real PNG or JPEG (not an HTML error page served as an image), 1200x630 or a larger image of the same shape, under 300 KB. It exits `1` on errors, so CI can use it.
+
+```bash
+npx og-route-kit audit --sitemap https://example.com/sitemap.xml --limit 20
+```
+
+```txt
+https://example.com/pricing
+  error  image-format    image is served as text/html and the body looks like HTML, not an image
+
+12 pages · 1 error · 5 warnings
+```
+
+Every check, the platform limits behind them, JSON output, and a GitHub Actions recipe: [docs/audit.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/audit.md).
 
 ## CLI
 
@@ -230,7 +247,7 @@ pnpm --filter og-route-kit-next-app-example exec next dev -p 3000
 
 Open `http://localhost:3000/api/og?title=Hello&description=World`. The route should return a `1200 x 630` PNG.
 
-The cards shown in this README and on the [demo page](https://pixelbrew-studio.github.io/og-route-kit/) in [`demo/cards`](demo/cards) are real output of the example routes, exported with `og-route-kit export`.
+The cards shown in this README and on the [demo page](https://pixelbrew-studio.github.io/og-route-kit/) in [`demo/cards`](https://github.com/pixelbrew-studio/og-route-kit/tree/main/demo/cards) are real output of the example routes, exported with `og-route-kit export`.
 
 ## Development
 
@@ -259,8 +276,8 @@ That starts the example app, checks the OG route, exports a test PNG to `.contex
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow.
+Read [CONTRIBUTING.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow.
 
 ## Release
 
-Releases are published from a version tag by [`release.yml`](.github/workflows/release.yml). The checklist lives in [docs/release.md](docs/release.md).
+Releases are published from a version tag by [`release.yml`](https://github.com/pixelbrew-studio/og-route-kit/blob/main/.github/workflows/release.yml). The checklist lives in [docs/release.md](https://github.com/pixelbrew-studio/og-route-kit/blob/main/docs/release.md).
