@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>og-route-kit demo</title>
-    <meta name="description" content="Code-rendered Open Graph image routes for Next.js. Live gallery of cards rendered by the kit." />
+    <meta name="description" content="Code-rendered Open Graph image routes for Next.js. Gallery of cards rendered by the kit." />
     <style>
       :root { color-scheme: light dark; }
       * { box-sizing: border-box; }
@@ -34,43 +34,74 @@
         background: #151515; color: #f5f5f0; border-radius: 8px;
         font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
       }
+      pre.install { margin: 20px 0 0; display: inline-block; }
       footer { color: #6b6a64; font-size: 14px; border-top: 1px solid #d8d2c3; padding-top: 24px; }
     </style>
   </head>
   <body>
     <main>
       <h1>og-route-kit</h1>
-      <p class="lede">Code-rendered Open Graph image routes for Next.js. Each image below is a real PNG, rendered by the kit and exported with its own CLI during the build.</p>
+      <p class="lede">Typed <code>next/og</code> image routes from your own TSX cards, with query-param defaults, metadata helpers, and a CLI to check and export. Each image below is a real PNG, exported from the example app's routes with <code>og-route-kit export</code>.</p>
+      <pre class="install">npm i og-route-kit next react</pre>
       <p class="links">
         <a href="https://github.com/pixelbrew-studio/og-route-kit">GitHub</a> &middot;
-        <a href="https://github.com/pixelbrew-studio/og-route-kit#readme">Docs</a>
+        <a href="https://github.com/pixelbrew-studio/og-route-kit#readme">Docs</a> &middot;
+        <a href="https://github.com/pixelbrew-studio/og-route-kit#cli">CLI</a> &middot;
+        <a href="https://www.npmjs.com/package/og-route-kit">npm</a>
       </p>
 
       <figure>
-        <img src="images/product.png" alt="Product Open Graph card" width="1200" height="630" />
+        <img src="cards/product-card.png" alt="Product card: eyebrow og-route-kit, title Ship better social cards." width="1200" height="630" />
         <figcaption>
-          <b>Product card</b> <span>&mdash; ProductCard, size "og" (1200&times;630)</span>
+          <b>Product card</b> <span>&mdash; light theme, size "og" (1200&times;630)</span>
           <pre>export const GET = createOgRoute({
   size: "og",
-  defaults: { eyebrow, title, description },
-  render: ProductCard,
+  defaults: {
+    eyebrow: "og-route-kit",
+    title: "Ship better social cards.",
+    description: "Code-rendered Open Graph images for Next.js product pages.",
+  },
+  fields: { title: { max: 140, required: true } },
+  render: ProductOgCard,
 });</pre>
         </figcaption>
       </figure>
 
       <figure>
-        <img src="images/article.png" alt="Article Open Graph card" width="1200" height="630" />
+        <img src="cards/article-card.png" alt="Article card: eyebrow Journal, title Why coded OG routes beat exported PNGs" width="1200" height="630" />
         <figcaption>
-          <b>Article card</b> <span>&mdash; ArticleCard, params overridden via query string</span>
-          <pre>/api/og/article?title=Why+coded+OG+routes+beat+exported+PNGs</pre>
+          <b>Article card</b> <span>&mdash; serif layout, same route factory, different component</span>
+          <pre>export const GET = createOgRoute({
+  size: "og",
+  defaults: {
+    eyebrow: "Journal",
+    title: "Why coded OG routes beat exported PNGs",
+    description: "Typed routes stay in sync with your content. No stale assets.",
+  },
+  render: ArticleOgCard,
+});
+
+// override any field per request:
+// /api/og/article?title=Why+coded+OG+routes+beat+exported+PNGs</pre>
         </figcaption>
       </figure>
 
       <figure>
-        <img src="images/changelog.png" alt="Changelog Open Graph card" width="1200" height="630" />
+        <img src="cards/changelog-card.png" alt="Changelog card: eyebrow v0.1.0, title Initial route kit release" width="1200" height="630" />
         <figcaption>
-          <b>Changelog card</b> <span>&mdash; ChangelogCard, dark theme</span>
-          <pre>/api/og/changelog?eyebrow=v0.1.0&amp;title=Initial+route+kit+release</pre>
+          <b>Changelog card</b> <span>&mdash; dark theme</span>
+          <pre>export const GET = createOgRoute({
+  size: "og",
+  defaults: {
+    eyebrow: "v0.1.0",
+    title: "Initial route kit release",
+    description: "Params, metadata helpers, preview checks, and static export.",
+  },
+  render: ChangelogOgCard,
+});
+
+// export a static PNG from the running route:
+// npx og-route-kit export --url "http://localhost:3000/api/og/changelog" --out public/og/changelog.png</pre>
         </figcaption>
       </figure>
 

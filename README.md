@@ -3,62 +3,69 @@
 [![CI](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Code-rendered Open Graph image routes for Next.js.
+Typed `next/og` image routes from your own TSX cards, with query-param defaults, metadata helpers, and a CLI to check and export. For Next.js App Router projects. Not a hosted renderer, visual editor, or template marketplace.
 
-`og-route-kit` turns TSX card components into typed `next/og` image endpoints. It handles query params, defaults, text cleanup, image URLs, metadata helpers, route checks, and static PNG export.
+![A 1200x630 Open Graph card reading "Ship better social cards.", rendered by og-route-kit's own route](demo/cards/product-card.png)
 
-This is deliberately narrow. It is not a hosted renderer, visual editor, Figma importer, template marketplace, or browser-accurate CSS renderer.
+```bash
+npm i og-route-kit
+```
 
-## Status
+`next` (>= 14) and `react` (>= 18.2) are peer dependencies: `npm i next react`. Node.js 20 or newer.
 
-Experimental and GitHub-first. This package is not published to npm yet. The scaffold, core helpers, Next route helper, metadata helper, CLI checks, and example app are in place, but the public API can still change while the package is dogfooded in real Next apps.
+> Until `0.1.0` is on npm, install from GitHub at a tag: `npm i github:pixelbrew-studio/og-route-kit#v0.1.0-dogfood.20260630`
 
-## Features
+```tsx
+// app/api/og/route.tsx
+import { createOgRoute } from "og-route-kit/next";
+import { ProductOgCard } from "@/og/ProductOgCard";
 
-- Typed App Router `GET` handler factory for `next/og`
-- Deterministic query param normalization with fallbacks, required fields, whitespace cleanup, and max-length truncation
-- Framework-independent core helpers for image route URLs and size presets
-- Next metadata helper for Open Graph and Twitter cards
-- CLI commands for route health checks, preview URLs, and static PNG export
-- Minimal Next App Router example for real route verification
+export const GET = createOgRoute({
+  defaults: { title: "Ship better social cards.", description: "Code-rendered Open Graph images." },
+  fields: { title: { max: 140, required: true } },
+  render: ProductOgCard,
+});
+```
+
+```ts
+// app/pricing/page.tsx (`social` comes from createSocialMetadata, see Usage)
+export const metadata = social.website({
+  title: "Pricing", description: "Simple usage-based pricing.", path: "/pricing",
+  image: { title: "Usage-based pricing." },
+});
+```
+
+[Demo](https://pixelbrew-studio.github.io/og-route-kit/) · [Usage](#usage) · [API](#api) · [CLI](#cli) · [Changelog](CHANGELOG.md)
+
+## What you get over calling `next/og` directly
+
+| You get | How |
+| --- | --- |
+| Typed query params | Per-field `defaults`, `required`, and `max`. Your card receives a typed props object. A missing required param returns `400` with `Cache-Control: no-store`. |
+| Deterministic text cleanup | Whitespace is collapsed and trimmed, and long values are truncated at `max`. Fields without a `max` are still capped at 512 characters. |
+| Cache headers | `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800` plus `X-Content-Type-Options: nosniff` by default. Override with `headers`. |
+| Metadata helper | `createSocialMetadata` emits Open Graph and Twitter metadata from the same inputs, with the same image list for both and an optional static PNG fallback. |
+| CLI | `check`, `export`, and `preview` against a running route, and `audit` for a whole site's `og:image`. |
+| Example cards | Product, article, and changelog cards, plus a runnable Next example app. |
+| What it does not do | No hosted renderer, no visual editor, and no CSS beyond what Satori (the renderer behind `next/og`) supports. |
 
 ## Usage
 
-This package is currently intended for local dogfooding, direct GitHub installs, or as a workspace dependency inside a larger app. Do not depend on a stable npm package yet.
-
-Install from GitHub while the package is not published to npm:
+### Install
 
 ```bash
-pnpm add github:pixelbrew-studio/og-route-kit
+npm i og-route-kit next react
 ```
 
-For npm:
+`og-route-kit` expects Node.js 20 or newer. It supports Next.js 14 and newer, so its engine is intentionally not tightened to the Next.js 16 floor. The included Next.js 16 example requires Node.js 20.9.0 or newer.
+
+To install straight from GitHub, pin a commit or tag for reproducible builds. GitHub installs run the package `prepare` script and build `dist` from source during installation:
 
 ```bash
-npm install github:pixelbrew-studio/og-route-kit
+npm i github:pixelbrew-studio/og-route-kit#v0.1.0-dogfood.20260630
 ```
 
-For a private repository, the consuming environment must already be authenticated with GitHub. Once the repository is public, the same GitHub dependency works without private repository credentials. For reproducible app builds, pin the dependency to a commit or tag:
-
-```json
-{
-  "dependencies": {
-    "og-route-kit": "github:pixelbrew-studio/og-route-kit#<commit-or-tag>"
-  }
-}
-```
-
-GitHub installs run the package `prepare` script and build `dist` from source during installation.
-
-Runtime peer dependencies:
-
-```bash
-pnpm add next react
-```
-
-`og-route-kit` expects Node.js 20 or newer. The package supports Next.js 14 and newer, so its engine is intentionally not tightened to the Next.js 16 floor. The included Next.js 16 example requires Node.js 20.9.0 or newer.
-
-## Quickstart
+### Route
 
 Create an App Router route:
 
@@ -85,6 +92,10 @@ export const GET = createOgRoute({
   render: ProductOgCard,
 });
 ```
+
+The card is a plain component that returns Satori-compatible JSX. The example app has [three complete cards](examples/next-app/og).
+
+### Metadata
 
 Build metadata once and reuse it:
 
@@ -122,27 +133,17 @@ export const metadata: Metadata = social.website({
 
 `defaultImage` is used when a page does not pass `image` params. It is not, by itself, a backup for a dynamic route that fails after a page has emitted `/api/og?...`. Set `includeDefaultImageFallback: true` to emit both images when page-specific image params are present: the generated route image first, then `defaultImage` second. Twitter metadata stays a string URL list in the same order.
 
-A production setup can keep committed PNGs in `public/` and list one as the static fallback:
+### Static fallback
 
-```ts
-// lib/social.ts
-import { createSocialMetadata } from "og-route-kit/next";
-
-export const social = createSocialMetadata({
-  siteUrl: "https://pixelbrew.example",
-  siteName: "Pixelbrew",
-  twitter: "@pixelbrew",
-  imageRoute: "/api/og",
-  defaultImage: "/og/default.png",
-  includeDefaultImageFallback: true,
-});
-```
+Keep a committed PNG in `public/` and list it as the static fallback. Export it from your own route:
 
 ```bash
-pnpm exec og-route-kit export \
+npx og-route-kit export \
   --url "http://localhost:3000/api/og?title=Pixelbrew&description=Landing+page" \
   --out public/og/default.png
 ```
+
+Then point `defaultImage` at it, for example `defaultImage: "/og/default.png"`.
 
 ## Audit any site
 
@@ -196,7 +197,7 @@ Creates a Next App Router `GET` handler that normalizes search params and return
 import { createOgRoute } from "og-route-kit/next";
 ```
 
-Missing required query fields return `400` with `Cache-Control: no-store`. Successful image responses default to `Cache-Control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`; pass `headers` to override that cache policy for your route.
+Missing required query fields return `400` with `Cache-Control: no-store`. Successful image responses default to `Cache-Control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800` (exported as `DEFAULT_CACHE_CONTROL`); pass `headers` to override that cache policy for your route.
 
 ### `createSocialMetadata`
 
@@ -232,9 +233,13 @@ Builds an encoded route URL while preserving existing query params and hash frag
 import { buildOgImageUrl } from "og-route-kit/core";
 ```
 
+### Example cards
+
+`ProductCard`, `ArticleCard`, and `ChangelogCard` are exported from `og-route-kit/examples/cards` for trying the route factory without writing a card first.
+
 ## Example App
 
-Build the package and run the example route:
+Build the package and run the example route from a clone of this repository:
 
 ```bash
 pnpm install
@@ -242,13 +247,9 @@ pnpm build
 pnpm --filter og-route-kit-next-app-example exec next dev -p 3000
 ```
 
-Open:
+Open `http://localhost:3000/api/og?title=Hello&description=World`. The route should return a `1200 x 630` PNG.
 
-```txt
-http://localhost:3000/api/og?title=Hello&description=World
-```
-
-The route should return a `1200 x 630` PNG.
+The cards shown in this README and on the [demo page](https://pixelbrew-studio.github.io/og-route-kit/) in [`demo/cards`](demo/cards) are real output of the example routes, exported with `og-route-kit export`.
 
 ## Development
 
@@ -277,8 +278,8 @@ That starts the example app, checks the OG route, exports a test PNG to `.contex
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow until the API has been dogfooded.
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep changes focused on the Next-first route kit workflow.
 
 ## Release
 
-This repo is intentionally not wired to publish to npm yet. The future npm release checklist lives in [docs/release.md](docs/release.md).
+Releases are published from a version tag by [`release.yml`](.github/workflows/release.yml). The checklist lives in [docs/release.md](docs/release.md).
