@@ -8,6 +8,24 @@ import { collectSitemapUrls, parseSitemap, sampleEvenly } from "../src/audit/sit
 import { readSitemapSource } from "../src/audit/fetch.js";
 import { REAL_PNG, fixture, makePng, send, startServer, withLeadingSegments } from "./helpers/audit.js";
 
+describe("parseMeta image aliases", () => {
+  it("treats og:image:url, og:image:secure_url and twitter:image:src as the card image", () => {
+    expect(parseMeta('<meta content="https://a.test/x.png" property="og:image:url"/>').get("og:image")).toBe("https://a.test/x.png");
+    expect(parseMeta('<meta property="og:image:secure_url" content="https://a.test/s.png">').get("og:image")).toBe("https://a.test/s.png");
+    expect(parseMeta('<meta name="twitter:image:src" content="https://a.test/t.png">').get("twitter:image")).toBe("https://a.test/t.png");
+  });
+
+  it("prefers plain og:image and does not list the same image twice", () => {
+    const both = parseMeta(
+      '<meta property="og:image:url" content="https://a.test/other.png"><meta property="og:image" content="https://a.test/x.png"><meta property="og:image:url" content="https://a.test/x.png">',
+    );
+
+    expect(both.get("og:image")).toBe("https://a.test/x.png");
+    expect(both.getAll("og:image")).toEqual(["https://a.test/x.png", "https://a.test/other.png"]);
+    expect(parseMeta('<meta property="og:image" content="https://a.test/x.png"><meta property="og:image:url" content="https://a.test/x.png">').getAll("og:image")).toEqual(["https://a.test/x.png"]);
+  });
+});
+
 describe("parseMeta", () => {
   it("reads property and name attributes in any order and quote style", () => {
     const meta = parseMeta(`
