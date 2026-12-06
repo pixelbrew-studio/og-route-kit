@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Fixed
+
+- `--help` and `-h` on `export`, `check`, `preview` and `audit` now print that subcommand's usage and exit 0 instead of failing with a usage error. `og-route-kit --help` and a bare `og-route-kit` are unchanged, and real usage errors still exit 2 ([#33](https://github.com/pixelbrew-studio/og-route-kit/issues/33)).
+- `audit` no longer reports `image-missing` on a page whose card is declared as `og:image:url` or `og:image:secure_url`. The Open Graph protocol defines both as the card URL; the plain `og:image` still wins when both are present, and identical URLs are not reported as duplicates. `twitter:image:src` is accepted as `twitter:image` for the same reason.
+
 ## 0.2.0
 
 New: `og-route-kit audit`, a whole-site check for the sharing tags and images people never look at until a link previews wrong.

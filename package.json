@@ -1,6 +1,6 @@
 {
   "name": "og-route-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Code-rendered Open Graph image routes for Next.js.",
   "type": "module",
   "license": "MIT",
