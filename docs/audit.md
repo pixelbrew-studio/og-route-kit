@@ -100,7 +100,7 @@ curl -sI https://example.com/pricing | head -1
 
 #### `image-missing` (error)
 
-There is no `og:image`, or its content is empty. Shared links show no picture, or whatever the platform guesses.
+There is no `og:image`, or its content is empty. Shared links show no picture, or whatever the platform guesses. `og:image:url` and `og:image:secure_url` count as `og:image` (and `twitter:image:src` as `twitter:image`); plain `og:image` wins when both are present.
 
 ```ts
 // Next.js App Router

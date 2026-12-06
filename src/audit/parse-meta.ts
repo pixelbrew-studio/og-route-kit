@@ -10,6 +10,12 @@ const META_TAG = /<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
+// Spellings that mean the same card image. The plain key wins when both are present.
+const ALIASES: Record<string, string[]> = {
+  "og:image": ["og:image:url", "og:image:secure_url"],
+  "twitter:image": ["twitter:image:src"],
+};
+
 export function parseMeta(html: string): MetaTags {
   const values = new Map<string, string[]>();
   const source = html
@@ -31,9 +37,15 @@ export function parseMeta(html: string): MetaTags {
     values.set(key, list);
   }
 
+  const read = (key: string): string[] => {
+    const lower = key.toLowerCase();
+
+    return [lower, ...(ALIASES[lower] ?? [])].flatMap((name) => values.get(name) ?? []);
+  };
+
   return {
-    get: (key) => values.get(key.toLowerCase())?.find((value) => value.length > 0),
-    getAll: (key) => values.get(key.toLowerCase()) ?? [],
+    get: (key) => read(key).find((value) => value.length > 0),
+    getAll: (key) => [...new Set(read(key))],
   };
 }
 
