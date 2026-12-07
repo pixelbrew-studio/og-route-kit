@@ -1,4 +1,7 @@
-export type Flags = Record<string, string | boolean>;
+export type Flags = Record<string, string | boolean | string[]>;
+
+/** Flags that may be given more than once. Their values are collected into an array. */
+const REPEATABLE_FLAGS: ReadonlySet<string> = new Set(["url"]);
 
 const PREVIEW_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["Product", "eyebrow=Product&title=Ship+better+social+cards.&description=Code-rendered+Open+Graph+images."],
@@ -20,7 +23,14 @@ export function parseFlags(values: string[]): Flags {
     const next = values[index + 1];
 
     if (next && !next.startsWith("--")) {
-      flags[key] = next;
+      const previous = flags[key];
+
+      if (REPEATABLE_FLAGS.has(key) && (typeof previous === "string" || Array.isArray(previous))) {
+        flags[key] = [...(Array.isArray(previous) ? previous : [previous]), next];
+      } else {
+        flags[key] = next;
+      }
+
       index += 1;
     } else {
       flags[key] = true;

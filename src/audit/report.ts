@@ -35,6 +35,24 @@ export function buildReport(input: BuildReportInput): AuditReport {
   };
 }
 
+export const REDACTED = "REDACTED";
+
+/** Replaces every query value in a piece of text with a placeholder and keeps the keys. Signed URLs carry credentials there. */
+export function redactQueries(text: string): string {
+  return text.replace(/\?[^\s"'()<>#]*/g, (query) =>
+    `?${query
+      .slice(1)
+      .split("&")
+      .map((pair) => (pair.includes("=") ? `${pair.slice(0, pair.indexOf("="))}=${REDACTED}` : pair))
+      .join("&")}`,
+  );
+}
+
+/** A copy of the report that is safe to write to disk or upload: query values are removed from every URL and message. */
+export function redactReport(report: AuditReport): AuditReport {
+  return JSON.parse(JSON.stringify(report), (_key, value: unknown) => (typeof value === "string" ? redactQueries(value) : value)) as AuditReport;
+}
+
 /** Findings grouped by check and level, errors first, then by how many pages each one hits. */
 export function buildFixFirst(findings: Finding[]): FixFirstEntry[] {
   const groups = new Map<string, FixFirstEntry>();

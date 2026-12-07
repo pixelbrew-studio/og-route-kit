@@ -246,6 +246,7 @@ social.website({ /* … */ image: { title: "Pricing", description: "Usage-based.
 - `image` is `null` when the page has no `og:image`, or when no selected check needed the image. `width` and `height` are `null` when the body is not a PNG, JPEG or WebP, or when its header cannot be read.
 - `image-duplicate` findings also carry `pages`, the other pages that share the image.
 - `fixFirst` is every finding grouped by id and level, errors first, then by pages affected.
+- Query values in URLs and messages are written as `REDACTED`, keys kept (`?X-Sig=REDACTED`), so signed image URLs are safe to upload as a workflow artifact.
 - Nothing but JSON is written to stdout with `--json`. The table, notes and progress go to stderr, without colour.
 
 ## CI

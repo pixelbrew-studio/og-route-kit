@@ -66,7 +66,8 @@ export async function runAudit(config: AuditConfig): Promise<AuditReport> {
             height: header?.height ?? null,
           }
         : null,
-      findings: findings.filter((finding) => wants(finding.id)),
+      // A page that cannot be fetched is never narrowed away: --only selects checks, not reachability.
+      findings: findings.filter((finding) => finding.id === "page-unreachable" || wants(finding.id)),
     };
   });
 

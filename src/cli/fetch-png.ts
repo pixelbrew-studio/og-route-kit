@@ -36,6 +36,37 @@ export function assertPngSignature(bytes: Uint8Array): void {
   }
 }
 
+/**
+ * Checks the chunk structure after the signature: a 13-byte IHDR first, then whole chunks up to an IDAT.
+ * Catches header-only and truncated bodies. It does not verify CRCs or decompress the image data.
+ */
+export function assertPngBody(bytes: Uint8Array): void {
+  assertPngSignature(bytes);
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = PNG_SIGNATURE.length;
+  let first = true;
+
+  while (offset + 8 <= bytes.byteLength) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(bytes[offset + 4] as number, bytes[offset + 5] as number, bytes[offset + 6] as number, bytes[offset + 7] as number);
+
+    if (first && (type !== "IHDR" || length !== 13)) {
+      throw new Error("Response body is not a valid PNG (missing IHDR chunk)");
+    }
+
+    first = false;
+
+    if (type === "IDAT") {
+      return;
+    }
+
+    offset += 12 + length;
+  }
+
+  throw new Error(first ? "Response body is not a valid PNG (missing IHDR chunk)" : "Response body is not a valid PNG (no image data)");
+}
+
 export async function fetchPng(url: string, options: FetchPngOptions): Promise<Uint8Array> {
   const maxBytes = resolvePositiveInteger(options.maxBytes, DEFAULT_MAX_BYTES, "maxBytes");
   const timeoutMs = resolvePositiveInteger(options.timeoutMs, DEFAULT_TIMEOUT_MS, "timeoutMs");
@@ -46,7 +77,7 @@ export async function fetchPng(url: string, options: FetchPngOptions): Promise<U
 
   const bytes = await readResponseBody(response, maxBytes);
 
-  assertPngSignature(bytes);
+  assertPngBody(bytes);
 
   return bytes;
 }

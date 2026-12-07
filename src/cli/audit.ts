@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { CHECK_IDS } from "../audit/types.js";
 import type { CheckId, FailOn } from "../audit/types.js";
 import { readSitemapSource } from "../audit/fetch.js";
-import { exitCodeFor, formatReport } from "../audit/report.js";
+import { exitCodeFor, formatReport, redactReport } from "../audit/report.js";
 import { runAudit } from "../audit/run.js";
 import { collectSitemapUrls, sampleEvenly } from "../audit/sitemap.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS } from "./fetch-png.js";
@@ -26,6 +26,8 @@ export interface AuditIo {
 
 export interface AuditFlags {
   source: { kind: "sitemap" | "urls" | "url"; value: string };
+  /** Every `--url` given, in order. Empty for the other sources. */
+  urls: string[];
   concurrency: number;
   timeoutMs: number;
   maxBytes: number;
@@ -47,7 +49,9 @@ export function parseAuditFlags(flags: Flags): AuditFlags {
     throw new Error("Pass exactly one of --sitemap <url|path>, --urls <file|-> or --url <page-url>");
   }
 
-  const value = flags[kind];
+  const given = flags[kind];
+  const urls = kind === "url" ? (Array.isArray(given) ? given : typeof given === "string" ? [given] : []) : [];
+  const value = kind === "url" ? urls.join(", ") : given;
 
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`Flag --${kind} requires a value`);
@@ -70,6 +74,7 @@ export function parseAuditFlags(flags: Flags): AuditFlags {
 
   return {
     source: { kind, value },
+    urls,
     concurrency: Math.min(requested, MAX_CONCURRENCY),
     timeoutMs: optionalPositiveInteger(flags, "timeout", DEFAULT_TIMEOUT_MS),
     maxBytes: optionalPositiveInteger(flags, "max-bytes", DEFAULT_MAX_BYTES),
@@ -82,7 +87,7 @@ export function parseAuditFlags(flags: Flags): AuditFlags {
   };
 }
 
-function parseOnly(value: string | boolean | undefined): Set<CheckId> | null {
+function parseOnly(value: Flags[string] | undefined): Set<CheckId> | null {
   if (value === undefined) {
     return null;
   }
@@ -151,7 +156,7 @@ export async function runAuditCommand(flags: Flags, io: AuditIo = defaultIo(flag
       io.stdout(table);
     } else {
       io.stderr(table);
-      const json = `${JSON.stringify(report, null, 2)}\n`;
+      const json = `${JSON.stringify(redactReport(report), null, 2)}\n`;
 
       if (options.json === "-") {
         io.stdout(json);
@@ -180,7 +185,7 @@ async function resolvePages(
   let pages: string[];
 
   if (kind === "url") {
-    pages = parseUrlList(value);
+    pages = parseUrlList(options.urls.join("\n"));
   } else if (kind === "urls") {
     pages = parseUrlList(value === "-" ? await io.readStdin() : await readFile(value, "utf8"));
   } else {

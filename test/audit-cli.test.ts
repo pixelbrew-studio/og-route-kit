@@ -65,6 +65,8 @@ beforeAll(async () => {
       "/flaky-image": page(cleanPage(origin, "/flaky-image", "/img/flaky.png")),
       "/hang-image": page(cleanPage(origin, "/hang-image", "/img/hang.png")),
       "/warn-only": page({ ...cleanPage(origin, "/warn-only", "/img/other.png"), "og:title": "x".repeat(90) }),
+      "/img/good.png?X-Sig=SECRETSIG&expires=tok123": send(200, "image/png", makePng(1200, 630, 90_000)),
+      "/signed?page=1": page(cleanPage(origin, "/signed?page=1", "/img/good.png?X-Sig=SECRETSIG&expires=tok123")),
       "/everything-missing": page({}),
       "/missing": send(404, "text/html", "nope"),
       "/hang": () => undefined,
@@ -190,6 +192,35 @@ describe("audit command: end to end", () => {
     expect(idsOf(result.json as AuditReport, "/everything-missing")).toEqual(["title-missing", "description-missing"]);
     expect(server.hits.has("/img/good.png")).toBe(false);
     expect(result.code).toBe(0);
+  });
+
+  it("--only does not turn an unreachable page into a pass", async () => {
+    const result = await run(["--url", `${server.origin}/missing`, "--only", "image-missing", "--json"]);
+
+    expect(idsOf(result.json as AuditReport, "/missing")).toEqual(["page-unreachable"]);
+    expect(result.code).toBe(1);
+
+    const hung = await run(["--url", `${server.origin}/hang`, "--only", "image-missing", "--timeout", "150", "--json"]);
+
+    expect(idsOf(hung.json as AuditReport, "/hang")).toEqual(["page-unreachable"]);
+    expect(hung.code).toBe(1);
+  });
+
+  it("audits every --url when the flag is repeated", async () => {
+    const result = await run(["--url", `${server.origin}/clean`, "--url", `${server.origin}/warn-only`, "--url", `${server.origin}/missing`, "--json", "--fail-on", "never"]);
+
+    expect(result.json?.pages.map((page) => page.url.replace(server.origin, ""))).toEqual(["/clean", "/warn-only", "/missing"]);
+  });
+
+  it("writes image URLs without query values to the JSON report", async () => {
+    const result = await run(["--url", `${server.origin}/signed?page=1`, "--json", "--fail-on", "never"]);
+    const text = result.out;
+
+    expect(text).not.toContain("SECRETSIG");
+    expect(text).not.toContain("tok123");
+    expect(result.json?.pages[0]?.image?.url).toBe(`${server.origin}/img/good.png?X-Sig=REDACTED&expires=REDACTED`);
+    expect(result.json?.pages[0]?.url).toBe(`${server.origin}/signed?page=REDACTED`);
+    expect(text).toContain("X-Sig=REDACTED");
   });
 
   it("--only twitter-image-missing still fetches the og:image it falls back to", async () => {
