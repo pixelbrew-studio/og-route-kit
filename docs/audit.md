@@ -37,7 +37,7 @@ Give it exactly one source of pages:
 | --- | --- |
 | `--sitemap <url\|path>` | Every `<loc>` in a sitemap. Sitemap indexes are followed two levels deep. Relative `<loc>` entries resolve against the sitemap URL. A `.gz` sitemap is unzipped. |
 | `--urls <file\|->` | One page URL per line from a file, or from stdin with `-`. Blank lines and lines starting with `#` are ignored. |
-| `--url <page-url>` | One page. |
+| `--url <page-url>` | One page. Repeat the flag to audit several pages. |
 
 Options:
 
