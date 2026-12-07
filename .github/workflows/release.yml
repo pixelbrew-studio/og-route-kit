@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # A tag push does not always start a run; this lets the same release be started by hand on the tag.
+  workflow_dispatch:
 
 permissions:
   contents: read
