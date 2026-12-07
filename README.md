@@ -183,7 +183,7 @@ Print preview URLs:
 npx og-route-kit preview --origin http://localhost:3000 --route /api/og
 ```
 
-`check` and `export` reject non-2xx responses, non-PNG content types, corrupt PNG bodies, responses over `--max-bytes` (default `8000000`), and requests that exceed `--timeout` (default `30000` milliseconds).
+`check` and `export` reject non-2xx responses, non-PNG content types, bodies that are not a PNG (bad signature, missing IHDR chunk or no image data), responses over `--max-bytes` (default `8000000`), and requests that exceed `--timeout` (default `30000` milliseconds).
 
 ## API
 

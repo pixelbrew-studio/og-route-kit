@@ -2,14 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildPreviewUrls, optionalPositiveInteger, parseFlags, requireString } from "../src/cli/args.js";
 
-import { assertPngResponseHeaders, assertPngSignature, fetchPng } from "../src/cli/fetch-png.js";
+import { assertPngBody, assertPngResponseHeaders, assertPngSignature, fetchPng } from "../src/cli/fetch-png.js";
 import { runCli } from "../src/cli/run.js";
 import { COMMANDS, commandHelp } from "../src/cli/usage.js";
+import { REAL_PNG, makePng } from "./helpers/audit.js";
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-function pngResponse(extra: Uint8Array = new Uint8Array([0, 1, 2, 3])): Uint8Array {
-  return new Uint8Array([...PNG_SIGNATURE, ...extra]);
+function pngResponse(): Uint8Array {
+  return new Uint8Array(REAL_PNG);
 }
 
 function makeResponse(init: {
@@ -101,7 +102,36 @@ describe("assertPngSignature", () => {
   });
 });
 
+describe("assertPngBody", () => {
+  it("accepts a complete PNG", () => {
+    expect(() => assertPngBody(pngResponse())).not.toThrow();
+  });
+
+  it("rejects a body that is only the signature", () => {
+    expect(() => assertPngBody(PNG_SIGNATURE)).toThrow(/IHDR/);
+  });
+
+  it("rejects a signature followed by garbage", () => {
+    expect(() => assertPngBody(new Uint8Array([...PNG_SIGNATURE, 0, 1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(/valid PNG/);
+  });
+
+  it("rejects a header-only PNG with no image data", () => {
+    expect(() => assertPngBody(new Uint8Array(makePng(1200, 630)))).toThrow(/image data/);
+  });
+
+  it("rejects a PNG cut off inside its IHDR chunk", () => {
+    expect(() => assertPngBody(new Uint8Array(REAL_PNG.subarray(0, 20)))).toThrow(/valid PNG/);
+  });
+});
+
 describe("fetchPng", () => {
+  it("rejects a header-only PNG body served as image/png", async () => {
+    const response = makeResponse({ contentType: "image/png", body: new Uint8Array(makePng(1200, 630)) });
+    vi.stubGlobal("fetch", vi.fn(async () => response));
+
+    await expect(fetchPng("https://example.test/og.png", {})).rejects.toThrow(/valid PNG/);
+  });
+
   it("rejects invalid byte caps before fetching", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
@@ -213,6 +243,11 @@ describe("fetchPng", () => {
 
 describe("CLI args", () => {
   describe("parseFlags", () => {
+    it("collects a repeated --url and keeps the last value of other flags", () => {
+      expect(parseFlags(["--url", "a", "--url", "b", "--limit", "1", "--limit", "2"])).toEqual({ url: ["a", "b"], limit: "2" });
+      expect(parseFlags(["--url", "a"])).toEqual({ url: "a" });
+    });
+
     it("parses key-value pairs", () => {
       expect(parseFlags(["--url", "x", "--out", "y"])).toEqual({ url: "x", out: "y" });
     });

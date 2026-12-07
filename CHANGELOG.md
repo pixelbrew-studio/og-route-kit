@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2
+
+### Fixed
+
+- `audit --url` can be repeated, and every URL given is audited. Before, only the last one was.
+- `audit --only <checks>` no longer hides an unreachable page. A fetch error, a non-2xx status or a timeout is always reported as `page-unreachable` and exits 1, whichever checks are selected.
+- `check` and `export` now reject PNG bodies that have a valid signature but no valid IHDR chunk or no IDAT chunk, such as a body that is only the 8-byte signature or a header with no image data. CRCs and the compressed image data are not verified.
+
+### Changed
+
+- `audit --json` replaces every query value in the report with `REDACTED` and keeps the keys, so a signed image URL no longer writes its credentials into the report or into a workflow artifact. This applies to page URLs, image URLs, finding messages and `source.value`. The table on the terminal is unchanged.
+
 ## 0.2.1
 
 ### Fixed
