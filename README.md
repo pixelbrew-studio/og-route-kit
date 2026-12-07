@@ -1,6 +1,7 @@
 # og-route-kit
 
 [![CI](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelbrew-studio/og-route-kit/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/og-route-kit.svg)](https://www.npmjs.com/package/og-route-kit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/pixelbrew-studio/og-route-kit/blob/main/LICENSE)
 
 Typed `next/og` image routes from your own TSX cards, with query-param defaults, metadata helpers, and a CLI to check and export. For Next.js App Router projects. Not a hosted renderer, visual editor, or template marketplace.
@@ -60,7 +61,7 @@ npm i og-route-kit next react
 To install straight from GitHub, pin a commit or tag for reproducible builds. GitHub installs run the package `prepare` script and build `dist` from source during installation:
 
 ```bash
-npm i github:pixelbrew-studio/og-route-kit#v0.1.0-dogfood.20260630
+npm i github:pixelbrew-studio/og-route-kit#v0.2.2
 ```
 
 ### Route
