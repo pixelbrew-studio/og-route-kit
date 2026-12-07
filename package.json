@@ -81,9 +81,9 @@
     "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsup": "^8.5.0",
-    "typescript": "^6.0.3",
-    "vitest": "^4.1.9"
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "overrides": {
